@@ -381,6 +381,65 @@ describe('jobExtractor', () => {
     expect(second.data.role).toBe('Staff Software Engineer');
   });
 
+  it('prefers clean LLM jobDescription over longer noisy HTML <main> content', async () => {
+    process.env.GEMINI_API_KEY = 'test-key-123';
+    const noisyHtml = `
+      <html>
+        <head><title>iOS Developer - Afterrealism</title></head>
+        <body>
+          <main>
+            <p>All open roles</p>
+            <h1>iOS Developer (Native)</h1>
+            <p>Build native iOS apps with Swift and SwiftUI. Responsibilities include offline maps and sync.</p>
+            <p>Requirements: 3+ years Swift experience. Apply for this role. Full name Email Phone AUD USD PKR INR EUR GBP CAD NZD Submit application.</p>
+            <form><label>Full name</label><input /><button>Submit application</button></form>
+          </main>
+        </body>
+      </html>
+    `;
+
+    globalThis.fetch = vi.fn(async (url) => {
+      if (String(url).includes('generativelanguage.googleapis.com')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        isJobPosting: true,
+                        role: 'iOS Developer (Native)',
+                        companyName: 'Afterrealism',
+                        jobDescription: 'Build native iOS apps with Swift and SwiftUI.\n\n• 3+ years Swift experience',
+                        platformName: ''
+                      })
+                    }
+                  ]
+                }
+              }
+            ]
+          })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        url: 'https://afterrealism.com/careers/ios-developer',
+        headers: { get: () => 'text/html; charset=utf-8' },
+        arrayBuffer: async () => new TextEncoder().encode(noisyHtml).buffer
+      };
+    });
+
+    const result = await fetchAndExtractJob('https://afterrealism.com/careers/ios-developer');
+    expect(result.ok).toBe(true);
+    expect(result.usedAi).toBe(true);
+    expect(result.data.jobDescription).toBe('Build native iOS apps with Swift and SwiftUI.\n\n• 3+ years Swift experience');
+    expect(result.data.jobDescription).not.toContain('Submit application');
+  });
+
   it('reports missing fields when a page has minimal metadata', () => {
     const html = `<html><head><title></title></head><body></body></html>`;
     const result = extractJobFromHtml(html, 'https://boards.greenhouse.io/acme/jobs/1');

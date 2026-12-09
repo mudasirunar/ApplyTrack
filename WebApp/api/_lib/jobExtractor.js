@@ -112,7 +112,8 @@ export function extractCleanPageText(html = '') {
 
   const withoutChrome = rawBody
     .replace(/<nav[\s\S]*?<\/nav>/gi, ' ')
-    .replace(/<footer[\s\S]*?<\/footer>/gi, ' ');
+    .replace(/<footer[\s\S]*?<\/footer>/gi, ' ')
+    .replace(/<form[\s\S]*?<\/form>/gi, ' ');
 
   let cleaned = stripHtmlToText(withoutChrome);
   if (cleaned.length < 120) {
@@ -372,7 +373,7 @@ function extractDescriptionFromHtmlContainers(html) {
   for (const pattern of containerPatterns) {
     const match = html.match(pattern);
     if (match && match[1]) {
-      const cleaned = stripHtmlToText(match[1]);
+      const cleaned = stripHtmlToText(match[1].replace(/<form[\s\S]*?<\/form>/gi, ' '));
       if (cleaned.length >= 80) {
         return cleaned.slice(0, 8000);
       }
@@ -780,7 +781,7 @@ export async function fetchAndExtractJob(rawUrl) {
       const mergedRole = llmResult.role || extracted.data.role || '';
       const mergedCompany = llmResult.companyName || extracted.data.companyName || '';
       const mergedDescription =
-        llmResult.jobDescription.length >= extracted.data.jobDescription.length
+        llmResult.jobDescription.length >= 40
           ? llmResult.jobDescription
           : extracted.data.jobDescription;
 
