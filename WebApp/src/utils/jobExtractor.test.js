@@ -213,7 +213,37 @@ describe('jobExtractor', () => {
     });
   });
 
-  it('rejects non-job page when LLM returns isJobPosting: false', async () => {
+  it('rejects obvious non-job pages like Google Search Console before calling Gemini', async () => {
+    process.env.GEMINI_API_KEY = 'test-key-123';
+    const calledUrls = [];
+
+    globalThis.fetch = vi.fn(async (url) => {
+      calledUrls.push(String(url));
+      const html = `
+        <html>
+          <head><title>Google Search Console</title></head>
+          <body><main><h1>Google Search Console</h1><p>Measure your site Search traffic and performance, fix issues, and make your site shine in Google Search results.</p></main></body>
+        </html>
+      `;
+      return {
+        ok: true,
+        status: 200,
+        url: 'https://search.google.com/search-console/about',
+        headers: { get: () => 'text/html; charset=utf-8' },
+        arrayBuffer: async () => new TextEncoder().encode(html).buffer
+      };
+    });
+
+    const result = await fetchAndExtractJob('https://search.google.com/search-console/about');
+    expect(result.ok).toBe(true);
+    expect(result.notAJobPosting).toBe(true);
+    expect(result.usedAi).toBe(false);
+    expect(calledUrls.some((u) => u.includes('generativelanguage.googleapis.com'))).toBe(false);
+    expect(result.data.role).toBe('');
+    expect(result.warning).toMatch(/does not look like a specific job posting/i);
+  });
+
+  it('rejects borderline careers index page when LLM returns isJobPosting: false', async () => {
     process.env.GEMINI_API_KEY = 'test-key-123';
 
     globalThis.fetch = vi.fn(async (url) => {
@@ -244,25 +274,24 @@ describe('jobExtractor', () => {
       }
       const html = `
         <html>
-          <head><title>Google Search Console</title></head>
-          <body><main><h1>Google Search Console</h1><p>Measure your site Search traffic and performance, fix issues, and make your site shine in Google Search results.</p></main></body>
+          <head><title>Careers at Acme</title></head>
+          <body><main><h1>Life at Acme</h1><p>Explore our teams and culture across engineering, design, and product. Browse all open roles on our careers portal.</p></main></body>
         </html>
       `;
       return {
         ok: true,
         status: 200,
-        url: 'https://search.google.com/search-console/about',
+        url: 'https://acme.com/careers',
         headers: { get: () => 'text/html; charset=utf-8' },
         arrayBuffer: async () => new TextEncoder().encode(html).buffer
       };
     });
 
-    const result = await fetchAndExtractJob('https://search.google.com/search-console/about');
+    const result = await fetchAndExtractJob('https://acme.com/careers');
     expect(result.ok).toBe(true);
     expect(result.notAJobPosting).toBe(true);
+    expect(result.usedAi).toBe(true);
     expect(result.data.role).toBe('');
-    expect(result.data.companyName).toBe('');
-    expect(result.data.jobDescription).toBe('');
     expect(result.warning).toMatch(/does not look like a specific job posting/i);
   });
 
