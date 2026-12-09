@@ -266,6 +266,52 @@ describe('jobExtractor', () => {
     expect(result.warning).toMatch(/does not look like a specific job posting/i);
   });
 
+  it('retries via LinkedIn guest endpoint when /jobs/view/ returns HTTP 999', async () => {
+    const calledUrls = [];
+    const guestHtml = `
+      <div class="top-card-layout__entity-info">
+        <h2 class="top-card-layout__title">Junior Software Engineer</h2>
+        <a class="topcard__org-name-link">Systems Limited</a>
+      </div>
+      <div class="show-more-less-html__markup">
+        <p>Join our engineering team to build scalable cloud web applications and APIs with modern JavaScript and TypeScript.</p>
+      </div>
+    `;
+
+    globalThis.fetch = vi.fn(async (url) => {
+      calledUrls.push(String(url));
+      if (String(url).includes('/jobs-guest/jobs/api/jobPosting/4498894898')) {
+        return {
+          ok: true,
+          status: 200,
+          url: String(url),
+          headers: { get: () => 'text/html; charset=utf-8' },
+          arrayBuffer: async () => new TextEncoder().encode(guestHtml).buffer
+        };
+      }
+      return {
+        ok: false,
+        status: 999,
+        url: 'https://www.linkedin.com/jobs/view/4498894898/',
+        headers: { get: () => 'text/html; charset=utf-8' },
+        arrayBuffer: async () => new TextEncoder().encode('<html>Blocked</html>').buffer
+      };
+    });
+
+    const result = await fetchAndExtractJob(
+      'https://www.linkedin.com/jobs/search-results/?currentJobId=4498894898'
+    );
+    expect(calledUrls[0]).toBe('https://www.linkedin.com/jobs/view/4498894898/');
+    expect(calledUrls[1]).toBe('https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/4498894898');
+    expect(result.ok).toBe(true);
+    expect(result.partial).toBe(false);
+    expect(result.data.role).toBe('Junior Software Engineer');
+    expect(result.data.companyName).toBe('Systems Limited');
+    expect(result.data.platform).toBe('LinkedIn');
+    expect(result.data.url).toBe('https://www.linkedin.com/jobs/view/4498894898/');
+    expect(result.data.jobDescription).toContain('scalable cloud web applications');
+  });
+
   it('reports missing fields when a page has minimal metadata', () => {
     const html = `<html><head><title></title></head><body></body></html>`;
     const result = extractJobFromHtml(html, 'https://boards.greenhouse.io/acme/jobs/1');

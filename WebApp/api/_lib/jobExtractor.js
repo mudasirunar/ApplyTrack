@@ -234,6 +234,19 @@ export function detectPlatformFromUrl(urlObj) {
   return { platform: 'Website', customPlatformName: '' };
 }
 
+export function extractLinkedInJobId(urlObj) {
+  const host = urlObj.hostname.toLowerCase().replace(/^www\./, '');
+  if (host !== 'linkedin.com' && !host.endsWith('.linkedin.com')) return null;
+
+  const queryId = urlObj.searchParams.get('currentJobId');
+  if (queryId && /^\d+$/.test(queryId.trim())) return queryId.trim();
+
+  const viewMatch = urlObj.pathname.match(/\/jobs\/view\/(?:[^/?#]*-)?(\d+)/i);
+  if (viewMatch) return viewMatch[1];
+
+  return null;
+}
+
 function resolvePlatformWithLlm(urlPlatform, llmPlatformName, companyName) {
   // Always trust hostname for LinkedIn, Indeed, and known job boards/ATS
   if (urlPlatform.platform === 'LinkedIn' || urlPlatform.platform === 'Indeed') {
@@ -332,6 +345,19 @@ function extractTitleTag(html) {
 function extractFirstH1(html) {
   const match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
   return match ? stripHtmlToText(match[1]).replace(/\s+/g, ' ').trim() : '';
+}
+
+function extractLinkedInGuestFields(html) {
+  const roleMatch =
+    html.match(/<h2[^>]*class=["'][^"']*top-card-layout__title[^"']*["'][^>]*>([\s\S]*?)<\/h2>/i) ||
+    html.match(/<h1[^>]*class=["'][^"']*top-card-layout__title[^"']*["'][^>]*>([\s\S]*?)<\/h1>/i);
+  const companyMatch = html.match(
+    /<a[^>]*class=["'][^"']*topcard__org-name-link[^"']*["'][^>]*>([\s\S]*?)<\/a>/i
+  );
+  return {
+    role: roleMatch ? stripHtmlToText(roleMatch[1]).replace(/\s+/g, ' ').trim() : '',
+    companyName: companyMatch ? stripHtmlToText(companyMatch[1]).replace(/\s+/g, ' ').trim() : ''
+  };
 }
 
 function extractDescriptionFromHtmlContainers(html) {
@@ -507,8 +533,9 @@ export function extractJobFromHtml(html, finalUrl) {
     const candidateTitle = meta['og:title'] || meta['twitter:title'] || pageTitle;
     const parsedFromTitle = parseTitleHeuristics(candidateTitle, platform);
 
+    const linkedInGuest = platform === 'LinkedIn' ? extractLinkedInGuestFields(html) : { role: '', companyName: '' };
     if (!role) {
-      role = parsedFromTitle.role || h1Text || '';
+      role = linkedInGuest.role || parsedFromTitle.role || h1Text || '';
     }
     if (!companyName) {
       const ogSite = meta['og:site_name'] || '';
@@ -525,7 +552,7 @@ export function extractJobFromHtml(html, finalUrl) {
         'rozee.pk'
       ];
       const usableOgSite = genericSites.includes(ogSite.toLowerCase()) ? '' : ogSite;
-      companyName = parsedFromTitle.companyName || usableOgSite || '';
+      companyName = linkedInGuest.companyName || parsedFromTitle.companyName || usableOgSite || '';
     }
     if (!jobDescription) {
       const containerDesc = extractDescriptionFromHtmlContainers(html);
@@ -600,9 +627,40 @@ export async function fetchAndExtractJob(rawUrl) {
     }
 
     const rawBuffer = await response.arrayBuffer();
-    const html = new TextDecoder('utf-8').decode(rawBuffer.slice(0, MAX_HTML_BYTES));
+    let html = new TextDecoder('utf-8').decode(rawBuffer.slice(0, MAX_HTML_BYTES));
+    let effectiveUrl = finalUrl;
 
-    const blockReason = isBlockedPage(response.status, html, finalUrl);
+    let blockReason = isBlockedPage(response.status, html, finalUrl);
+    if (blockReason) {
+      const linkedInJobId = extractLinkedInJobId(urlObj) || extractLinkedInJobId(finalUrlObj);
+      if (linkedInJobId) {
+        try {
+          const guestUrl = `https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${linkedInJobId}`;
+          const guestRes = await fetch(guestUrl, {
+            method: 'GET',
+            redirect: 'follow',
+            signal: controller.signal,
+            headers: {
+              'User-Agent':
+                'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+              Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+              'Accept-Language': 'en-US,en;q=0.9'
+            }
+          });
+          const guestBuf = await guestRes.arrayBuffer();
+          const guestHtml = new TextDecoder('utf-8').decode(guestBuf.slice(0, MAX_HTML_BYTES));
+          const guestBlock = isBlockedPage(guestRes.status, guestHtml, guestRes.url || guestUrl);
+          if (!guestBlock && guestHtml.trim().length > 80) {
+            html = guestHtml;
+            effectiveUrl = `https://www.linkedin.com/jobs/view/${linkedInJobId}/`;
+            blockReason = null;
+          }
+        } catch {
+          // Keep original blockReason if guest retry fails
+        }
+      }
+    }
+
     if (blockReason) {
       return {
         ok: true,
@@ -621,7 +679,7 @@ export async function fetchAndExtractJob(rawUrl) {
       };
     }
 
-    const extracted = extractJobFromHtml(html, finalUrl);
+    const extracted = extractJobFromHtml(html, effectiveUrl);
 
     // Fast exact path: complete schema.org/JobPosting JSON-LD (zero LLM latency/quota)
     if (extracted.hasCompleteJsonLd) {
@@ -658,7 +716,7 @@ export async function fetchAndExtractJob(rawUrl) {
 
     // LLM path: strip code -> pass clean text + URL to Gemini 4 Hydrogen (fallback: Gemini 3.5 Flash-Lite)
     const llmResult = await extractJobWithLlm({
-      url: finalUrl,
+      url: effectiveUrl,
       pageTitle: extracted.pageTitle,
       cleanText: extracted.cleanText
     });
@@ -704,7 +762,7 @@ export async function fetchAndExtractJob(rawUrl) {
         platform: finalPlatform.platform,
         customPlatformName: finalPlatform.customPlatformName,
         jobDescription: mergedDescription || '',
-        url: finalUrl
+        url: effectiveUrl
       };
 
       const summary = buildFieldSummary(mergedData);
