@@ -2,7 +2,7 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import packageJson from './package.json'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -34,7 +34,8 @@ function localExtractJobApi(mode) {
   return {
     name: 'local-extract-job-api',
     configureServer(server) {
-      const env = loadEnv(mode, __dirname, '')
+      const projectRoot = server.config.root
+      const env = loadEnv(mode, projectRoot, '')
       for (const key of ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_FALLBACK_MODEL', 'FIREBASE_PROJECT_ID', 'VITE_FIREBASE_PROJECT_ID']) {
         if (env[key] && !process.env[key]) {
           process.env[key] = env[key]
@@ -75,7 +76,8 @@ function localExtractJobApi(mode) {
         }
 
         try {
-          const { default: handler } = await import(`./api/extract-job.js?t=${Date.now()}`)
+          const apiModuleUrl = `${pathToFileURL(path.resolve(projectRoot, 'api/extract-job.js')).href}?t=${Date.now()}`
+          const { default: handler } = await import(apiModuleUrl)
           await handler(mockReq, mockRes)
         } catch (err) {
           res.statusCode = 500
