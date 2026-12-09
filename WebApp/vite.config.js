@@ -31,6 +31,10 @@ function autoUpdateSitemap() {
 
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    'import.meta.env.VITE_DEPLOY_ENV': JSON.stringify(process.env.VERCEL_ENV || ''),
+    'import.meta.env.VITE_DEPLOY_BRANCH': JSON.stringify(process.env.VERCEL_GIT_COMMIT_REF || '')
+  },
   plugins: [
     react(),
     autoUpdateSitemap(),

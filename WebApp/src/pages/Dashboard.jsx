@@ -431,7 +431,7 @@ export default function Dashboard({ setActiveTab, setFilters }) {
       <div className="dashboard-header">
         <h2 className="dashboard-greeting">
           Your Personal Job Tracker
-          {typeof window !== 'undefined' && window.location.hostname.includes('staging') && (
+          {(import.meta.env.VITE_DEPLOY_BRANCH === 'staging' || import.meta.env.VITE_DEPLOY_ENV === 'preview') && (
             <span className="dashboard-env-tag">staging</span>
           )}
         </h2>
