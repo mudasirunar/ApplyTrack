@@ -225,3 +225,85 @@
     transform: rotate(360deg);
   }
 }
+
+/* Quick Fill from Job Link */
+.quick-fill-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--brand-outline);
+}
+
+.quick-fill-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: var(--border-radius-full);
+  background-color: var(--link-blue-tint);
+  color: var(--link-blue);
+}
+
+.quick-fill-subtitle {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+  line-height: 1.45;
+}
+
+.quick-fill-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (min-width: 540px) {
+  .quick-fill-row {
+    flex-direction: row;
+    align-items: stretch;
+  }
+}
+
+.quick-fill-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.quick-fill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  min-height: 40px;
+}
+
+.quick-fill-feedback {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--border-radius-sm);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  border: 1px solid transparent;
+}
+
+.quick-fill-feedback.success {
+  background-color: var(--accent-green-tint);
+  border-color: rgba(76, 175, 80, 0.35);
+  color: var(--text-primary);
+}
+
+.quick-fill-feedback.warning {
+  background-color: var(--warning-amber-tint);
+  border-color: rgba(255, 179, 0, 0.45);
+  color: var(--text-primary);
+}
+
+.quick-fill-feedback.error {
+  background-color: var(--error-red-tint);
+  border-color: rgba(229, 57, 53, 0.35);
+  color: var(--error-red);
+}
