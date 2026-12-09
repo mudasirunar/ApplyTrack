@@ -166,7 +166,12 @@ object JobUrlExtractor {
         }
 
         val idToken = try {
-            val user = FirebaseAuth.getInstance().currentUser
+            val auth = FirebaseAuth.getInstance()
+            val user = auth.currentUser ?: if (PreferencesHelper(context.applicationContext).isOfflineGuestEnabled()) {
+                auth.signInAnonymously().await().user
+            } else {
+                null
+            }
             user?.getIdToken(false)?.await()?.token
         } catch (_: Exception) {
             null
