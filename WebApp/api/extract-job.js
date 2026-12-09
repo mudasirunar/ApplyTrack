@@ -60,6 +60,7 @@ export default async function handler(req, res) {
 
   try {
     const result = await fetchAndExtractJob(rawUrl);
+    res.setHeader('X-Cache', result?.cached ? 'HIT' : 'MISS');
     return res.status(200).json(result);
   } catch (err) {
     return res.status(400).json({

@@ -8,6 +8,7 @@ import {
   isPrivateOrReservedIp
 } from '../../api/_lib/jobExtractor.js';
 import { extractJobWithLlm } from '../../api/_lib/llmExtractor.js';
+import { resetExtractCache } from '../../api/_lib/extractCache.js';
 
 describe('jobExtractor', () => {
   const originalFetch = globalThis.fetch;
@@ -20,6 +21,7 @@ describe('jobExtractor', () => {
     } else {
       process.env.GEMINI_API_KEY = originalApiKey;
     }
+    resetExtractCache();
     vi.restoreAllMocks();
   });
 
@@ -339,6 +341,44 @@ describe('jobExtractor', () => {
     expect(result.data.platform).toBe('LinkedIn');
     expect(result.data.url).toBe('https://www.linkedin.com/jobs/view/4498894898/');
     expect(result.data.jobDescription).toContain('scalable cloud web applications');
+  });
+
+  it('caches complete extractions in server memory and skips repeat fetches', async () => {
+    let fetchCount = 0;
+    const html = `
+      <html>
+        <head>
+          <script type="application/ld+json">
+            {
+              "@type": "JobPosting",
+              "title": "Staff Software Engineer",
+              "hiringOrganization": { "name": "Stripe" },
+              "description": "<p>Build global payments infrastructure and reliable distributed APIs for internet businesses.</p>"
+            }
+          </script>
+        </head>
+        <body></body>
+      </html>
+    `;
+
+    globalThis.fetch = vi.fn(async () => {
+      fetchCount += 1;
+      return {
+        ok: true,
+        status: 200,
+        url: 'https://stripe.com/jobs/listing/staff-swe',
+        headers: { get: () => 'text/html; charset=utf-8' },
+        arrayBuffer: async () => new TextEncoder().encode(html).buffer
+      };
+    });
+
+    const first = await fetchAndExtractJob('https://stripe.com/jobs/listing/staff-swe');
+    const second = await fetchAndExtractJob('https://stripe.com/jobs/listing/staff-swe');
+
+    expect(fetchCount).toBe(1);
+    expect(first.cached).toBeFalsy();
+    expect(second.cached).toBe(true);
+    expect(second.data.role).toBe('Staff Software Engineer');
   });
 
   it('reports missing fields when a page has minimal metadata', () => {

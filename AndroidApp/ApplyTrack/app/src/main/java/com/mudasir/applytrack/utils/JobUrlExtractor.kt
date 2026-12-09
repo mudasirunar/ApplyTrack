@@ -15,6 +15,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
@@ -32,6 +33,7 @@ data class JobExtractionResult(
     val partial: Boolean = false,
     val notAJobPosting: Boolean = false,
     val usedAi: Boolean = false,
+    val cached: Boolean = false,
     val source: String? = null,
     val data: ExtractedJobData? = null,
     val extractedFields: List<String> = emptyList(),
@@ -41,6 +43,21 @@ data class JobExtractionResult(
 )
 
 object JobUrlExtractor {
+
+    private const val MAX_CACHE_ENTRIES = 50
+    private const val CACHE_TTL_MS = 30L * 60L * 1000L // 30 minutes
+
+    private data class CacheEntry(
+        val expiresAtMs: Long,
+        val result: JobExtractionResult
+    )
+
+    private val cacheLock = Any()
+    private val memoryCache = object : LinkedHashMap<String, CacheEntry>(MAX_CACHE_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CacheEntry>?): Boolean {
+            return size > MAX_CACHE_ENTRIES
+        }
+    }
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -59,6 +76,72 @@ object JobUrlExtractor {
         "jobDescription" to "Job Description",
         "url" to "URL"
     )
+
+    fun normalizeCacheKey(rawUrl: String): String {
+        var trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return ""
+        if (!Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(trimmed)) {
+            trimmed = "https://$trimmed"
+        }
+        return try {
+            val uri = URI(trimmed)
+            val host = (uri.host ?: "").lowercase()
+            if (host == "linkedin.com" || host.endsWith(".linkedin.com")) {
+                val query = uri.rawQuery ?: ""
+                val jobIdMatch = Regex("(?:^|&)currentJobId=(\\d+)(?:&|$)").find(query)
+                val jobId = jobIdMatch?.groupValues?.getOrNull(1)
+                if (!jobId.isNullOrBlank()) {
+                    return "https://www.linkedin.com/jobs/view/$jobId/"
+                }
+            }
+            uri.toString()
+        } catch (_: Exception) {
+            trimmed
+        }
+    }
+
+    internal fun getCachedResult(key: String, nowMs: Long = System.currentTimeMillis()): JobExtractionResult? {
+        if (key.isBlank()) return null
+        synchronized(cacheLock) {
+            val entry = memoryCache[key] ?: return null
+            if (nowMs >= entry.expiresAtMs) {
+                memoryCache.remove(key)
+                return null
+            }
+            return entry.result.copy(cached = true)
+        }
+    }
+
+    internal fun putCachedResult(
+        key: String,
+        result: JobExtractionResult,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (
+            key.isBlank() ||
+            !result.ok ||
+            result.partial ||
+            result.notAJobPosting ||
+            result.data == null ||
+            result.data.role.isBlank() ||
+            result.data.companyName.isBlank()
+        ) {
+            return false
+        }
+        synchronized(cacheLock) {
+            memoryCache[key] = CacheEntry(
+                expiresAtMs = nowMs + CACHE_TTL_MS,
+                result = result.copy(cached = false)
+            )
+        }
+        return true
+    }
+
+    fun clearCache() {
+        synchronized(cacheLock) {
+            memoryCache.clear()
+        }
+    }
 
     fun formatExtractedFieldsSummary(extractedFields: List<String>): String {
         if (extractedFields.isEmpty()) return ""
@@ -140,6 +223,7 @@ object JobUrlExtractor {
             partial = json.optBoolean("partial", missingFields.isNotEmpty()),
             notAJobPosting = json.optBoolean("notAJobPosting", false),
             usedAi = json.optBoolean("usedAi", false),
+            cached = json.optBoolean("cached", false),
             source = if (json.isNull("source")) null else json.optString("source", "").trim().takeIf { it.isNotEmpty() },
             data = data,
             extractedFields = extractedFields,
@@ -156,6 +240,11 @@ object JobUrlExtractor {
         val trimmed = rawUrl.trim()
         if (trimmed.isEmpty()) {
             return JobExtractionResult(ok = false, error = "Please paste a job URL first.")
+        }
+
+        val cacheKey = normalizeCacheKey(trimmed)
+        getCachedResult(cacheKey)?.let { cachedResult ->
+            return cachedResult
         }
 
         if (!isNetworkAvailable(context)) {
@@ -196,7 +285,13 @@ object JobUrlExtractor {
 
                 client.newCall(request).execute().use { response ->
                     val bodyString = response.body?.string()
-                    parseExtractionResponse(response.code, bodyString)
+                    val result = parseExtractionResponse(response.code, bodyString)
+                    putCachedResult(cacheKey, result)
+                    val finalKey = result.data?.url?.let { normalizeCacheKey(it) } ?: ""
+                    if (finalKey.isNotBlank() && finalKey != cacheKey) {
+                        putCachedResult(finalKey, result)
+                    }
+                    result
                 }
             } catch (_: UnknownHostException) {
                 JobExtractionResult(

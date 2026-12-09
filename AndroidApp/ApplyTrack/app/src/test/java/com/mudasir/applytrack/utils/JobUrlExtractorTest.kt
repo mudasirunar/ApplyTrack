@@ -101,4 +101,51 @@ class JobUrlExtractorTest {
             summary
         )
     }
+
+    @Test
+    fun normalizeCacheKey_normalizesLinkedInCurrentJobIdAndScheme() {
+        assertEquals(
+            "https://www.linkedin.com/jobs/view/4498894898/",
+            JobUrlExtractor.normalizeCacheKey(
+                "https://www.linkedin.com/jobs/search-results/?currentJobId=4498894898&keywords=Intern"
+            )
+        )
+        assertEquals(
+            "https://careers.acme.com/jobs/1",
+            JobUrlExtractor.normalizeCacheKey("careers.acme.com/jobs/1")
+        )
+    }
+
+    @Test
+    fun clientCache_cachesCompleteResultsOnlyAndRespectsTtl() {
+        JobUrlExtractor.clearCache()
+        val key = "https://careers.acme.com/jobs/42"
+
+        val complete = JobExtractionResult(
+            ok = true,
+            partial = false,
+            data = ExtractedJobData(
+                role = "Android Engineer",
+                companyName = "Acme",
+                platform = "Website",
+                jobDescription = "Build Compose apps.",
+                url = key
+            ),
+            extractedFields = listOf("role", "companyName", "platform", "jobDescription", "url")
+        )
+
+        assertTrue(JobUrlExtractor.putCachedResult(key, complete, nowMs = 1_000L))
+        val hit = JobUrlExtractor.getCachedResult(key, nowMs = 2_000L)
+        assertNotNull(hit)
+        assertTrue(hit?.cached == true)
+        assertEquals("Android Engineer", hit?.data?.role)
+
+        // Expired after 30 minutes
+        assertNull(JobUrlExtractor.getCachedResult(key, nowMs = 1_000L + 31L * 60L * 1000L))
+
+        // Partial results must not be cached
+        val partial = complete.copy(partial = true)
+        assertFalse(JobUrlExtractor.putCachedResult("https://careers.acme.com/jobs/99", partial, nowMs = 1_000L))
+        JobUrlExtractor.clearCache()
+    }
 }
