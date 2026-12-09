@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import handler from '../../api/extract-job.js';
 import { isOriginAllowed, verifyFirebaseIdToken } from '../../api/_lib/auth.js';
 import { resetRateLimitStore } from '../../api/_lib/rateLimit.js';
+import { resetExtractCache } from '../../api/_lib/extractCache.js';
 
 const TEST_KEYPAIR = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -133,12 +134,14 @@ describe('api/extract-job handler', () => {
   beforeEach(() => {
     process.env.FIREBASE_PROJECT_ID = 'applytrack-test';
     resetRateLimitStore();
+    resetExtractCache();
   });
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
     process.env.FIREBASE_PROJECT_ID = originalProjectId;
     resetRateLimitStore();
+    resetExtractCache();
     vi.restoreAllMocks();
   });
 
@@ -241,6 +244,7 @@ describe('api/extract-job handler', () => {
     expect(res.body.data.platform).toBe('Website');
     expect(res.getHeader('x-ratelimit-limit')).toBe('12');
     expect(res.getHeader('x-ratelimit-remaining')).toBe('11');
+    expect(res.getHeader('x-cache')).toBe('MISS');
   });
 
   it('enforces per-user rate limit of 12 requests per minute with 429', async () => {

@@ -1,6 +1,7 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { extractJobWithLlm } from './llmExtractor.js';
+import { getCachedExtraction, setCachedExtraction } from './extractCache.js';
 
 const FETCH_TIMEOUT_MS = 8500;
 const MAX_HTML_BYTES = 2 * 1024 * 1024; // 2MB
@@ -584,6 +585,12 @@ export function extractJobFromHtml(html, finalUrl) {
 
 export async function fetchAndExtractJob(rawUrl) {
   const urlObj = validateAndNormalizeUrl(rawUrl);
+  const cacheKey = urlObj.toString();
+  const cached = getCachedExtraction(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   await assertPublicDns(urlObj.hostname);
 
   const urlPlatform = detectPlatformFromUrl(urlObj);
@@ -683,7 +690,7 @@ export async function fetchAndExtractJob(rawUrl) {
 
     // Fast exact path: complete schema.org/JobPosting JSON-LD (zero LLM latency/quota)
     if (extracted.hasCompleteJsonLd) {
-      return {
+      const jsonLdResult = {
         ok: true,
         partial: false,
         source: 'json-ld',
@@ -693,6 +700,11 @@ export async function fetchAndExtractJob(rawUrl) {
         missingFields: [],
         warning: null
       };
+      setCachedExtraction(cacheKey, jsonLdResult);
+      if (effectiveUrl && effectiveUrl !== cacheKey) {
+        setCachedExtraction(effectiveUrl, jsonLdResult);
+      }
+      return jsonLdResult;
     }
 
     // Empty JS-rendered shell check before invoking LLM
@@ -793,7 +805,7 @@ export async function fetchAndExtractJob(rawUrl) {
           ? `Filled what was available. Could not extract ${summary.missingFields.join(', ')} — please fill those manually.`
           : null;
 
-      return {
+      const llmPayload = {
         ok: true,
         partial: summary.partial,
         source: llmResult.modelUsed,
@@ -803,6 +815,13 @@ export async function fetchAndExtractJob(rawUrl) {
         missingFields: summary.missingFields,
         warning
       };
+      if (!summary.partial) {
+        setCachedExtraction(cacheKey, llmPayload);
+        if (effectiveUrl && effectiveUrl !== cacheKey) {
+          setCachedExtraction(effectiveUrl, llmPayload);
+        }
+      }
+      return llmPayload;
     }
 
     // Deterministic fallback when GEMINI_API_KEY is not configured or LLM is unavailable
@@ -811,7 +830,7 @@ export async function fetchAndExtractJob(rawUrl) {
       warning = `Filled what was available. Could not extract ${extracted.missingFields.join(', ')} — please fill those manually.`;
     }
 
-    return {
+    const detPayload = {
       ok: true,
       partial: extracted.partial,
       source: 'deterministic',
@@ -821,6 +840,13 @@ export async function fetchAndExtractJob(rawUrl) {
       missingFields: extracted.missingFields,
       warning
     };
+    if (!extracted.partial) {
+      setCachedExtraction(cacheKey, detPayload);
+      if (effectiveUrl && effectiveUrl !== cacheKey) {
+        setCachedExtraction(effectiveUrl, detPayload);
+      }
+    }
+    return detPayload;
   } catch (err) {
     const isTimeout = err?.name === 'AbortError';
     return {
