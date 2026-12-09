@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../utils/db';
+import { extractJobFromUrl, formatExtractedFieldsSummary } from '../utils/jobExtractorClient';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { 
   getLocalDateString, 
@@ -156,6 +157,9 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
   const hasLoadedOnce = React.useRef(!!initialApp);
 
   const [isSaving, setIsSaving] = useState(false);
+  const [quickFillUrl, setQuickFillUrl] = useState(() => initialApp?.url || '');
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [extractFeedback, setExtractFeedback] = useState(null);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
 
   useEffect(() => {
@@ -355,6 +359,78 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
     }
   };
 
+  const handleAutoFill = async () => {
+    if (isExtracting) return;
+    setIsExtracting(true);
+    setExtractFeedback(null);
+
+    const result = await extractJobFromUrl(quickFillUrl);
+    setIsExtracting(false);
+
+    if (!result.ok) {
+      setExtractFeedback({
+        type: 'error',
+        title: 'Fetch Failed',
+        message: result.error
+      });
+      return;
+    }
+
+    const { data, extractedFields = [], warning, notAJobPosting, usedAi, source } = result;
+    const isNonProdEnv =
+      import.meta.env.DEV ||
+      import.meta.env.VITE_DEPLOY_BRANCH === 'staging' ||
+      import.meta.env.VITE_DEPLOY_ENV === 'preview';
+    const showAiIndicator = Boolean(isNonProdEnv && usedAi);
+    if (data) {
+      if (data.role) setRole(data.role);
+      if (data.companyName) setCompanyName(data.companyName);
+      if (data.jobDescription) setJobDescription(data.jobDescription);
+      if (data.url) {
+        setUrl(data.url);
+        setQuickFillUrl(data.url);
+      }
+      if (!notAJobPosting && data.platform) {
+        const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website'];
+        const matched = standardPlatforms.find((sp) => sp.toLowerCase() === data.platform.toLowerCase());
+        if (matched) {
+          setPlatformSelect(matched);
+          setCustomPlatformName('');
+        } else {
+          setPlatformSelect('Other');
+          setCustomPlatformName(data.customPlatformName || data.platform || '');
+        }
+      }
+    }
+
+    const filledSummary = formatExtractedFieldsSummary(extractedFields);
+    if (notAJobPosting) {
+      setExtractFeedback({
+        type: 'warning',
+        title: 'Not a Job Posting',
+        message: warning || 'This link does not look like a specific job posting. Check the URL or enter details manually.',
+        showAiIndicator,
+        source
+      });
+    } else if (warning) {
+      setExtractFeedback({
+        type: 'warning',
+        title: filledSummary ? `Partially Filled (${filledSummary})` : 'Partially Filled',
+        message: warning,
+        showAiIndicator,
+        source
+      });
+    } else {
+      setExtractFeedback({
+        type: 'success',
+        title: 'Details Fetched',
+        message: filledSummary ? `Filled ${filledSummary}. Review below before saving.` : 'Fields updated from link.',
+        showAiIndicator,
+        source
+      });
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isSaving) return;
@@ -440,7 +516,69 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
         </div>
 
         <form id="job-add-edit-form" onSubmit={handleSubmit} className="form-grid" style={{ gap: '20px' }}>
-          
+
+          {/* Import from URL */}
+          <div className="card-base form-card quick-fill-card">
+            <div className="quick-fill-header">
+              <h3 className="form-card-title" style={{ marginBottom: 0, borderBottom: 'none', paddingBottom: 0 }}>
+                Import from URL
+              </h3>
+            </div>
+            <p className="quick-fill-subtitle">
+              Paste any job link to fill in the details automatically.
+            </p>
+            <div className="quick-fill-row">
+              <input
+                type="url"
+                value={quickFillUrl}
+                onChange={(e) => setQuickFillUrl(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAutoFill();
+                  }
+                }}
+                className="form-input quick-fill-input"
+                placeholder="Paste job URL here..."
+                disabled={isExtracting}
+              />
+              <button
+                type="button"
+                onClick={handleAutoFill}
+                className="btn-primary quick-fill-btn"
+                disabled={isExtracting || !quickFillUrl.trim()}
+              >
+                {isExtracting ? (
+                  <>
+                    <span className="btn-spinner"></span>
+                    <span>Fetching...</span>
+                  </>
+                ) : (
+                  <span>Fetch</span>
+                )}
+              </button>
+            </div>
+            {extractFeedback && (
+              <div className={`quick-fill-feedback ${extractFeedback.type}`} role="status">
+                <div className="quick-fill-feedback-header">
+                  <strong className="quick-fill-feedback-title">{extractFeedback.title}</strong>
+                  {extractFeedback.showAiIndicator && (
+                    <span
+                      className="quick-fill-ai-sparkle"
+                      title={`Extracted with AI${extractFeedback.source ? ` (${extractFeedback.source})` : ''}`}
+                      aria-label="Extracted with AI"
+                    >
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2l2.2 6.2L20.5 10l-6.3 1.8L12 18l-2.2-6.2L3.5 10l6.3-1.8L12 2zm7 13l1.1 3.1L23 19l-2.9.9L19 23l-1.1-3.1L15 19l2.9-.9L19 15z" />
+                      </svg>
+                    </span>
+                  )}
+                </div>
+                <span>{extractFeedback.message}</span>
+              </div>
+            )}
+          </div>
+
           {/* Card 1: Job Details */}
           <div className="card-base form-card">
             <h3 className="form-card-title">Job Details</h3>

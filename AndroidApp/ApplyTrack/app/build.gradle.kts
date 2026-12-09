@@ -16,8 +16,8 @@ android {
     applicationId = "com.mudasir.applytrack"
     minSdk = 24
     targetSdk = 36
-    versionCode = 10
-    versionName = "3.3.0"
+    versionCode = 11
+    versionName = "3.4.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -28,8 +28,10 @@ android {
     }
     val supabaseUrl = localProperties.getProperty("supabase.url") ?: "https://your-project-id.supabase.co"
     val supabaseKey = localProperties.getProperty("supabase.anonkey") ?: ""
+    val jobExtractorUrl = localProperties.getProperty("job.extractor.url") ?: "https://apply-track-web.vercel.app/api/extract-job"
     buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
     buildConfigField("String", "SUPABASE_KEY", "\"$supabaseKey\"")
+    buildConfigField("String", "JOB_EXTRACTOR_URL", "\"$jobExtractorUrl\"")
   }
 
   buildTypes {
@@ -37,6 +39,7 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      buildConfigField("String", "JOB_EXTRACTOR_URL", "\"https://apply-track-web.vercel.app/api/extract-job\"")
     }
   }
   compileOptions {
