@@ -714,6 +714,28 @@ export async function fetchAndExtractJob(rawUrl) {
       };
     }
 
+    // Fast non-job pre-check before spending any AI quota on obvious non-job links
+    if (!extracted.hasJobSignals) {
+      return {
+        ok: true,
+        partial: true,
+        notAJobPosting: true,
+        source: 'deterministic',
+        usedAi: false,
+        data: {
+          role: '',
+          companyName: '',
+          platform: resolvedUrlPlatform.platform,
+          customPlatformName: resolvedUrlPlatform.customPlatformName,
+          jobDescription: '',
+          url: effectiveUrl
+        },
+        extractedFields: ['url'],
+        missingFields: ['Role / Position', 'Company Name', 'Job Description'],
+        warning: 'This link does not look like a specific job posting, so unrelated text was skipped. Check the URL or enter details manually.'
+      };
+    }
+
     // LLM path: strip code -> pass clean text + URL to Gemini 4 Hydrogen (fallback: Gemini 3.5 Flash-Lite)
     const llmResult = await extractJobWithLlm({
       url: effectiveUrl,
@@ -784,27 +806,6 @@ export async function fetchAndExtractJob(rawUrl) {
     }
 
     // Deterministic fallback when GEMINI_API_KEY is not configured or LLM is unavailable
-    if (!extracted.hasJobSignals) {
-      return {
-        ok: true,
-        partial: true,
-        notAJobPosting: true,
-        source: 'deterministic',
-        usedAi: false,
-        data: {
-          role: '',
-          companyName: '',
-          platform: resolvedUrlPlatform.platform,
-          customPlatformName: resolvedUrlPlatform.customPlatformName,
-          jobDescription: '',
-          url: finalUrl
-        },
-        extractedFields: ['url'],
-        missingFields: ['Role / Position', 'Company Name', 'Job Description'],
-        warning: 'This link does not look like a specific job posting, so unrelated text was skipped. Check the URL or enter details manually.'
-      };
-    }
-
     let warning = null;
     if (extracted.missingFields.length > 0) {
       warning = `Filled what was available. Could not extract ${extracted.missingFields.join(', ')} — please fill those manually.`;
