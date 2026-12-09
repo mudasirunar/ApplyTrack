@@ -2,9 +2,9 @@ name: Continuous Integration (CI)
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, staging ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, staging ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -29,6 +29,7 @@ jobs:
           filters: |
             webapp:
               - 'WebApp/**'
+              - 'api/**'
               - '.github/workflows/ci.yml'
 
       - name: Setup Node.js
