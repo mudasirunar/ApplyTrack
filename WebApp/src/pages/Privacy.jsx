@@ -100,7 +100,7 @@ export default function Privacy({ setActiveTab, user, fromTab }) {
             <span className="privacy-badge">Privacy &amp; Data Governance</span>
             <h1 className="privacy-title">Privacy Policy</h1>
             <p className="privacy-meta">
-              <strong>Effective Date:</strong> September 24, 2026 • <strong>Policy Revision:</strong> v1.0 • <em>Applies to Web &amp; Android</em>
+              <strong>Effective Date:</strong> December 10, 2026 • <strong>Policy Revision:</strong> v1.1 • <em>Applies to Web &amp; Android</em>
             </p>
           </div>
 
@@ -123,24 +123,27 @@ export default function Privacy({ setActiveTab, user, fromTab }) {
             <p>We collect only the essential data necessary to operate your application tracking dashboard:</p>
             <ul>
               <li>
-                <strong>Account Information:</strong> When you sign in using Google Authentication, we receive your Google user identifier (UID), email address, and display name. We do not receive or store your Google password.
+                <strong>Account Information:</strong> When you sign in using Google Authentication, we receive your Google user identifier (UID), email address, and display name. We do not receive or store your Google password. Guest/Anonymous mode uses a temporary anonymous Firebase UID.
               </li>
               <li>
-                <strong>Job Application Records:</strong> Data you manually enter, including company names, job titles, application statuses (Saved, Applied, Interview, Offer, Rejected), submission dates, platform sources (e.g. LinkedIn, Indeed), compensation details, and notes.
+                <strong>Job Application Records:</strong> Data you manually enter or import via URL, including company names, job titles, application statuses (Saved, Applied, Interview, Offer, Rejected), submission dates, platform sources (e.g. LinkedIn, Indeed), compensation details, job descriptions, and notes.
               </li>
               <li>
                 <strong>Document Attachments:</strong> Resumes, cover letters, and document snapshots (PDF and image files) that you explicitly upload to attach to specific job applications.
               </li>
               <li>
-                <strong>Diagnostics &amp; Anonymous Telemetry:</strong> Aggregated, non-personally identifiable diagnostic events via Google Firebase Analytics (e.g. app launch, crash occurrence, screen rendering) to maintain application reliability. We do not collect advertising IDs (IDFA/GAID) or track across external websites.
+                <strong>URLs Submitted to Import from URL:</strong> When you voluntarily paste a job link and click <em>Fetch</em>, only that public job URL is sent to ApplyTrack&apos;s serverless extraction endpoint to populate the form fields. Your resumes, saved applications, notes, and personal profile are never sent to the extractor.
+              </li>
+              <li>
+                <strong>Diagnostics &amp; Anonymous Telemetry:</strong> Aggregated, non-personally identifiable diagnostic and usage metrics via Google Firebase Analytics (which may set standard analytics cookies such as <code>_ga</code>) and Vercel Web Analytics to maintain application reliability. ApplyTrack itself sets no first-party advertising or tracking cookies and does not collect advertising IDs (IDFA/GAID).
               </li>
             </ul>
           </section>
 
           {/* Section 3 */}
           <section className="privacy-section">
-            <h2 className="privacy-section-heading">3. Storage Providers &amp; Architecture</h2>
-            <p>ApplyTrack utilizes a dual-cloud architecture to provide synchronization between the native Android app and the Web dashboard:</p>
+            <h2 className="privacy-section-heading">3. Storage Providers, AI Processing &amp; Architecture</h2>
+            <p>ApplyTrack utilizes a multi-service cloud architecture to synchronize data between the native Android app and the Web dashboard and to power optional URL auto-fill:</p>
             <ul>
               <li>
                 <strong>Google Firebase Authentication &amp; Cloud Firestore:</strong> Used for managing secure user authentication sessions and synchronizing structured application metadata. All records in Firestore are strictly partitioned by authenticated user ID (under <code>/users/{'{'}userId{'}'}/job_applications</code>). Learn more in the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="privacy-inline-link">Google Privacy Policy</a>.
@@ -149,7 +152,10 @@ export default function Privacy({ setActiveTab, user, fromTab }) {
                 <strong>Supabase Storage:</strong> Physical resume PDFs and document attachments are stored securely in Supabase Storage. File storage is strictly isolated to your authenticated account directory (under <code>/users/{'{'}userId{'}'}/{'{'}type{'}'}/{'{'}fileName{'}'}</code>). Learn more in the <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer" className="privacy-inline-link">Supabase Privacy Policy</a>.
               </li>
               <li>
-                <strong>Local Device Cache:</strong> To provide instant UI responsiveness and offline capability, copies of your data are cached locally on your device (using browser <code>localStorage</code> on the Web and Room SQLite database on Android).
+                <strong>URL Auto-Fill &amp; Google Gemini API (Optional Feature):</strong> When you use <em>Import from URL</em>, ApplyTrack&apos;s Vercel serverless function first verifies your Firebase Auth token (solely for authentication and per-user rate limiting of 12 requests/minute) and attempts deterministic extraction from public <code>schema.org/JobPosting</code> metadata with zero AI calls. Only when structured metadata is missing or incomplete — and the page appears to be a job posting — is the stripped public webpage text forwarded to the <strong>Google Gemini API</strong> to extract the role, company, platform, and job description. No personal user data, resumes, or saved records are ever sent to Gemini. Extracted results are cached temporarily in memory (up to 30 minutes in serverless RAM and 30 minutes in your browser <code>sessionStorage</code> or Android app RAM) to avoid redundant requests and are not permanently stored on the extraction server. Learn more in the <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer" className="privacy-inline-link">Gemini API Terms</a>.
+              </li>
+              <li>
+                <strong>Local Device Cache:</strong> To provide instant UI responsiveness and offline capability, copies of your data are cached locally on your device (using browser <code>localStorage</code> / <code>sessionStorage</code> on the Web and Room SQLite database on Android).
               </li>
             </ul>
           </section>
@@ -160,6 +166,7 @@ export default function Privacy({ setActiveTab, user, fromTab }) {
             <p>Your data is used solely for the following purposes:</p>
             <ul>
               <li>Displaying and managing your personal job application pipeline.</li>
+              <li>Auto-filling job form fields from public job posting URLs when you explicitly request it.</li>
               <li>Computing resume effectiveness metrics and interview callback percentages.</li>
               <li>Synchronizing your career data seamlessly between your Android device and web browser.</li>
               <li>Enabling you to view, download, or export your uploaded resumes and application records.</li>

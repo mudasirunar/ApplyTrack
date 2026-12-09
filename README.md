@@ -29,6 +29,7 @@
 
 Unlike traditional spreadsheet trackers or ad-heavy platforms, ApplyTrack adopts a **local-first philosophy**:
 * **Immediate Responsiveness:** Capture jobs with zero latency, even completely offline.
+* **Import from URL (Hybrid Auto-Fill):** Paste any job link on Web or Android to automatically extract the role, company, platform, and clean job description using deterministic structured-data parsing first, with optional Google Gemini AI fallback when pages lack structured metadata.
 * **Dual-Client Synchronization:** Seamlessly sync your pipeline between your **Android device** on the go and your **Web browser** on your desktop.
 * **Dual-Cloud Architecture:** Structured job metadata is synchronized via **Cloud Firestore**, while physical binary attachments (resumes, cover letters, and offer PDFs) are preserved in **Supabase Storage**.
 * **Zero Lock-in:** 100% data ownership with instant one-click ZIP/JSON export and full in-app data deletion.
@@ -51,6 +52,7 @@ Unlike traditional spreadsheet trackers or ad-heavy platforms, ApplyTrack adopts
 | Capability | Android App | Web Companion | Notes |
 | :--- | :---: | :---: | :--- |
 | **Offline-First Storage** | ✅ (Room SQLite) | ✅ (Browser Cache) | Instant UI responsiveness with background sync |
+| **Import from URL** | ✅ | ✅ | Hybrid JSON-LD + Gemini AI auto-fill with 2-layer caching |
 | **Status Pipeline** | ✅ | ✅ | Saved, Applied, Interview, Offer, Rejected |
 | **Timeline & History** | ✅ | ✅ | Track status changes and interview milestones |
 | **Attachment Handling** | ✅ | ✅ | Resumes, Cover Letters, Portfolios &amp; Screenshots |
@@ -64,7 +66,7 @@ Unlike traditional spreadsheet trackers or ad-heavy platforms, ApplyTrack adopts
 
 ## 🏗️ Architecture & Data Flow
 
-ApplyTrack splits metadata and binary assets to keep sync fast, lightweight, and cost-effective:
+ApplyTrack splits metadata, binary assets, and optional URL extraction to keep sync fast, lightweight, and secure:
 
 ```mermaid
 graph TD
@@ -73,19 +75,23 @@ graph TD
         Web["Web Companion<br/>(React 19 + Vite)"]
     end
 
-    subgraph SyncEngine["Synchronization Layer"]
+    subgraph SyncEngine["Synchronization & API Layer"]
         WorkManager["WorkManager<br/>(Android Background Sync)"]
         WebSync["Web Sync Engine<br/>(Firestore Listeners)"]
+        ExtractApi["Vercel Serverless API<br/>(/api/extract-job)"]
     end
 
     subgraph Cloud["Cloud Infrastructure"]
         Auth["Firebase Auth<br/>(Google & Anonymous)"]
         Firestore["Cloud Firestore<br/>(Partitioned /users/{userId}/job_applications)"]
         Supabase["Supabase Storage<br/>(Isolated /users/{userId}/{type}/*)"]
+        Gemini["Google Gemini API<br/>(Optional Fallback Parser)"]
     end
 
     Android <--> WorkManager
     Web <--> WebSync
+    Android <--> ExtractApi
+    Web <--> ExtractApi
 
     WorkManager <--> Auth
     WorkManager <--> Firestore
@@ -94,7 +100,20 @@ graph TD
     WebSync <--> Auth
     WebSync <--> Firestore
     WebSync <--> Supabase
+
+    ExtractApi <--> Auth
+    ExtractApi -.-> Gemini
 ```
+
+### How Import from URL Works (Deterministic First, AI Fallback)
+
+When a user pastes a job URL and clicks **Fetch**, `/api/extract-job` runs a strict multi-stage pipeline so AI is only invoked when genuinely needed:
+
+1. **Auth, Rate Limit & SSRF Guard:** Verifies the caller's Firebase RS256 ID token (supports signed-in and anonymous Guest users), enforces a per-user sliding-window rate limit (**12 requests/min**), caps URLs at 2,048 characters, and blocks private/loopback/internal IPs.
+2. **2-Layer Caching:** Checks the client cache first (Web `sessionStorage` + RAM or Android LRU RAM, 30 min / 50 entries) and then the server RAM TTL/LRU cache (30 min / 200 entries). Only complete extractions are cached — partial, blocked, or error results are never cached.
+3. **Deterministic Extraction (0 AI Calls):** Fetches the public job page (including automatic normalization for LinkedIn `currentJobId` URLs and guest-endpoint retry if LinkedIn returns an authwall) and parses standard `schema.org/JobPosting` JSON-LD metadata and hostname-based platform rules. If role, company, and job description are complete, the result is returned immediately with **zero AI calls**.
+4. **Pre-AI Guardrails:** Pure client-side JavaScript shells (pages returning empty HTML with no readable text) and non-job pages (checked via `hasJobPostingSignals()`) return gracefully without calling AI.
+5. **AI Fallback (Clean Extraction):** If structured metadata is missing or incomplete on a real job page, navigation, footer, and application `<form>` blocks are stripped and the cleaned page text is sent to **Google Gemini** (`gemini-4-hydrogen` primary, with automatic fallback to `gemini-3.5-flash-lite`) using a strict JSON schema to extract `role`, `companyName`, `platform`, and a clean `jobDescription` without buttons or form fields. If `GEMINI_API_KEY` is unset or the AI call fails, ApplyTrack falls back cleanly to deterministic partial results.
 
 ---
 
@@ -105,6 +124,8 @@ ApplyTrack/
 ├── AndroidApp/
 │   └── ApplyTrack/             # Native Android project (Kotlin, Compose, Room, Gradle)
 ├── WebApp/                     # Web companion application (React 19, Vite, Vanilla CSS)
+│   ├── api/                    # Vercel Serverless Functions (/api/extract-job & _lib helpers)
+│   └── src/                    # React UI, Sync Engine, and unit tests
 ├── docs/
 │   └── screenshots/            # App screenshots, graphics, and architectural assets
 ├── .github/
@@ -135,12 +156,12 @@ ApplyTrack/
    ```bash
    cp .env.example .env.local
    ```
-   *Fill in your Firebase and Supabase credentials in `.env.local`.*
+   *Fill in your Firebase and Supabase credentials in `.env.local`. To enable AI fallback for Import from URL locally, also set `GEMINI_API_KEY` (server-side only; never exposed to the browser bundle).*
 4. **Start the development server:**
    ```bash
    npm run dev
    ```
-   Open [http://localhost:5173](http://localhost:5173) in your browser.
+   Open [http://localhost:5173](http://localhost:5173) in your browser. Vite automatically serves `/api/extract-job` locally during development.
 
 ---
 
@@ -153,6 +174,7 @@ ApplyTrack/
    cd AndroidApp/ApplyTrack
    cp local.properties.example local.properties
    ```
+   *(Optional for debug builds: set `job.extractor.url` in `local.properties` to point at a staging or local dev server; release builds always use the production endpoint).*
 3. **Set up Firebase configuration:**
    ```bash
    cp app/google-services.json.example app/google-services.json
@@ -168,18 +190,19 @@ ApplyTrack/
 
 ### 3. Cloud Backend Setup (Optional for Local Offline Testing)
 
-The app works immediately in **offline/guest mode** with the provided example files. If you wish to connect your own cloud accounts for multi-device sync:
+The app works immediately in **offline/guest mode** with the provided example files. If you wish to connect your own cloud accounts for multi-device sync or deploy the URL extractor:
 1. **Firebase Authentication:** In your Firebase Console under **Build ➔ Authentication ➔ Sign-in method**, enable both **Google** and **Anonymous** providers.
 2. **Cloud Firestore Rules:** Apply the security rules from [`firestore.rules`](firestore.rules) in your Firebase Console under **Firestore Database ➔ Rules**.
 3. **Supabase Storage Bucket & Policies:** Open your Supabase project's **SQL Editor** and run the SQL migration script in [`supabase/storage_rules.sql`](supabase/storage_rules.sql) to automatically provision the `ApplyTrack` storage bucket and user-scoped permissions.
+4. **Vercel Serverless API (Optional AI Fallback):** Deploy `WebApp/` on Vercel and set `GEMINI_API_KEY` as a server-side environment secret (optionally override `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL`).
 
 ---
 
 ## 🧪 Automated Testing & CI
 
 Continuous Integration is powered by **GitHub Actions** (`.github/workflows/ci.yml`). Pull Requests trigger path-specific validation:
-* **Web changes (`WebApp/**`):** Runs `npm run lint`, `npm test` (Vitest), and `npm run build`.
-* **Android changes (`AndroidApp/**`):** Executes `./gradlew testDebugUnitTest` (70 automated tests) and `./gradlew lintDebug`.
+* **Web changes (`WebApp/**`):** Runs `npm run lint`, `npm test` (Vitest, including URL extractor and API tests), and `npm run build`.
+* **Android changes (`AndroidApp/**`):** Executes `./gradlew testDebugUnitTest` and `./gradlew lintDebug`.
 
 Run tests locally before submitting your contribution:
 ```bash
@@ -197,6 +220,7 @@ cd AndroidApp/ApplyTrack && ./gradlew testDebugUnitTest && ./gradlew lintDebug
 ApplyTrack is designed with privacy as a foundational principle:
 * **100% Free & Open Source:** No ads, no commercial trackers, and no selling of user resumes or application history.
 * **Per-User Isolation:** Firestore security rules enforce strict per-user account partitioning, and Supabase attachments are isolated under user-scoped UUID paths (`users/{userId}/*`).
+* **Hardened URL Extraction:** `/api/extract-job` requires valid Firebase JWT authentication, enforces SSRF/private-IP blocking and per-user rate limits, sends only public job page text to Gemini when fallback parsing is needed, and never sends personal user records or resumes to AI.
 * **Zero Lock-In:** Export all your data anytime (ZIP/JSON) or delete your stored data directly from the in-app Settings screen.
 * Read the complete [Privacy Policy](WebApp/src/pages/Privacy.jsx) or visit the deployed app's `/privacy` page.
 

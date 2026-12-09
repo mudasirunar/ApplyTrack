@@ -6,9 +6,9 @@ We release patches and security updates for the current active development branc
 
 | Version / Client | Supported |
 | ---------------- | :-------: |
-| WebApp (main)    |    ✅     |
-| AndroidApp (main)|    ✅     |
-| Older releases   |    ❌     |
+| WebApp & Serverless API (main) | ✅ |
+| AndroidApp (main)              | ✅ |
+| Older releases                 | ❌ |
 
 ---
 
@@ -16,7 +16,7 @@ We release patches and security updates for the current active development branc
 
 The ApplyTrack team takes the security and privacy of its users very seriously.
 
-If you believe you have found a security vulnerability in ApplyTrack (such as an authentication bypass, data leakage between users in Firestore, or insecure storage access), **please do NOT report it via a public GitHub issue.**
+If you believe you have found a security vulnerability in ApplyTrack (such as an authentication bypass, data leakage between users in Firestore, insecure storage access, or SSRF/rate-limit bypass on `/api/extract-job`), **please do NOT report it via a public GitHub issue.**
 
 ### How to Report Privately
 
@@ -24,7 +24,7 @@ If you believe you have found a security vulnerability in ApplyTrack (such as an
 2. **Include Details:**
    - A clear description of the vulnerability.
    - Exact steps or a Proof-of-Concept (PoC) to reproduce the issue.
-   - Affected client(s) (Android, Web, or both).
+   - Affected client(s) (Android, Web, Serverless API, or all).
    - Any suggested mitigations or patches if you have one.
 
 ### Our Commitment
