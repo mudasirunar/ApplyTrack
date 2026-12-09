@@ -376,7 +376,12 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
       return;
     }
 
-    const { data, extractedFields = [], warning, notAJobPosting } = result;
+    const { data, extractedFields = [], warning, notAJobPosting, usedAi, source } = result;
+    const isNonProdEnv =
+      import.meta.env.DEV ||
+      import.meta.env.VITE_DEPLOY_BRANCH === 'staging' ||
+      import.meta.env.VITE_DEPLOY_ENV === 'preview';
+    const showAiIndicator = Boolean(isNonProdEnv && usedAi);
     if (data) {
       if (data.role) setRole(data.role);
       if (data.companyName) setCompanyName(data.companyName);
@@ -403,19 +408,25 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
       setExtractFeedback({
         type: 'warning',
         title: 'Not a Job Posting',
-        message: warning || 'This link does not look like a specific job posting. Check the URL or enter details manually.'
+        message: warning || 'This link does not look like a specific job posting. Check the URL or enter details manually.',
+        showAiIndicator,
+        source
       });
     } else if (warning) {
       setExtractFeedback({
         type: 'warning',
         title: filledSummary ? `Partially Filled (${filledSummary})` : 'Partially Filled',
-        message: warning
+        message: warning,
+        showAiIndicator,
+        source
       });
     } else {
       setExtractFeedback({
         type: 'success',
         title: 'Details Fetched',
-        message: filledSummary ? `Filled ${filledSummary}. Review below before saving.` : 'Fields updated from link.'
+        message: filledSummary ? `Filled ${filledSummary}. Review below before saving.` : 'Fields updated from link.',
+        showAiIndicator,
+        source
       });
     }
   };
@@ -555,7 +566,20 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
             </div>
             {extractFeedback && (
               <div className={`quick-fill-feedback ${extractFeedback.type}`} role="status">
-                <strong className="quick-fill-feedback-title">{extractFeedback.title}</strong>
+                <div className="quick-fill-feedback-header">
+                  <strong className="quick-fill-feedback-title">{extractFeedback.title}</strong>
+                  {extractFeedback.showAiIndicator && (
+                    <span
+                      className="quick-fill-ai-sparkle"
+                      title={`Extracted with AI${extractFeedback.source ? ` (${extractFeedback.source})` : ''}`}
+                      aria-label="Extracted with AI"
+                    >
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2l2.2 6.2L20.5 10l-6.3 1.8L12 18l-2.2-6.2L3.5 10l6.3-1.8L12 2zm7 13l1.1 3.1L23 19l-2.9.9L19 23l-1.1-3.1L15 19l2.9-.9L19 15z" />
+                      </svg>
+                    </span>
+                  )}
+                </div>
                 <span>{extractFeedback.message}</span>
               </div>
             )}

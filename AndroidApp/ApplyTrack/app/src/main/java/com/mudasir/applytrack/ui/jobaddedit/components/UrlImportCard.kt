@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mudasir.applytrack.ui.theme.AccentGreen
 import com.mudasir.applytrack.ui.theme.ErrorRed
+import com.mudasir.applytrack.ui.theme.LinkBlue
 import com.mudasir.applytrack.ui.theme.WarningAmber
 
 enum class UrlImportFeedbackType {
@@ -51,7 +53,8 @@ enum class UrlImportFeedbackType {
 data class UrlImportFeedback(
     val type: UrlImportFeedbackType,
     val title: String,
-    val message: String
+    val message: String,
+    val showAiIndicator: Boolean = false
 )
 
 @Composable
@@ -191,12 +194,25 @@ fun UrlImportCard(
                         .testTag("url_import_feedback"),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = feedback.title,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = titleColor
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = feedback.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = titleColor
+                        )
+                        if (feedback.showAiIndicator) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = "Extracted with AI",
+                                tint = LinkBlue,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = feedback.message,
                         style = MaterialTheme.typography.bodySmall,

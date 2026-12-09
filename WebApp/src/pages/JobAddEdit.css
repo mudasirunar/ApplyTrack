@@ -345,3 +345,17 @@
 [data-theme='dark'] .quick-fill-feedback.error .quick-fill-feedback-title {
   color: #ef5350;
 }
+
+.quick-fill-feedback-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quick-fill-ai-sparkle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--link-blue);
+  opacity: 0.9;
+}

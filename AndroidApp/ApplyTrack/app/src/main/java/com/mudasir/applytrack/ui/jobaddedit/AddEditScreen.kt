@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.mudasir.applytrack.BuildConfig
 import com.mudasir.applytrack.model.Attachment
 import com.mudasir.applytrack.ui.components.DeletedAlertDialog
 import com.mudasir.applytrack.ui.JobViewModel
@@ -318,12 +319,14 @@ fun AddEditScreen(
                             }
 
                             val filledSummary = JobUrlExtractor.formatExtractedFieldsSummary(result.extractedFields)
+                            val showAiIndicator = BuildConfig.DEBUG && result.usedAi
                             importFeedback = when {
                                 result.notAJobPosting -> UrlImportFeedback(
                                     type = UrlImportFeedbackType.WARNING,
                                     title = "Not a Job Posting",
                                     message = result.warning
-                                        ?: "This link does not look like a specific job posting. Check the URL or enter details manually."
+                                        ?: "This link does not look like a specific job posting. Check the URL or enter details manually.",
+                                    showAiIndicator = showAiIndicator
                                 )
                                 !result.warning.isNullOrBlank() -> UrlImportFeedback(
                                     type = UrlImportFeedbackType.WARNING,
@@ -332,7 +335,8 @@ fun AddEditScreen(
                                     } else {
                                         "Partially Filled"
                                     },
-                                    message = result.warning
+                                    message = result.warning,
+                                    showAiIndicator = showAiIndicator
                                 )
                                 else -> UrlImportFeedback(
                                     type = UrlImportFeedbackType.SUCCESS,
@@ -341,7 +345,8 @@ fun AddEditScreen(
                                         "Filled $filledSummary. Review below before saving."
                                     } else {
                                         "Fields updated from link."
-                                    }
+                                    },
+                                    showAiIndicator = showAiIndicator
                                 )
                             }
                         }
