@@ -47,10 +47,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.mudasir.applytrack.BuildConfig
 import com.mudasir.applytrack.model.Attachment
 import com.mudasir.applytrack.ui.components.DeletedAlertDialog
 import com.mudasir.applytrack.ui.JobViewModel
 import com.mudasir.applytrack.utils.AttachmentHelper
+import com.mudasir.applytrack.utils.JobUrlExtractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,6 +108,9 @@ fun AddEditScreen(
     var additionalDocumentState by remember { mutableStateOf<ScreenAttachment?>(null) }
     var screenshotsList by remember { mutableStateOf<List<ScreenAttachment>>(emptyList()) }
     var isSaving by remember { mutableStateOf(false) }
+    var importUrl by remember { mutableStateOf("") }
+    var isExtracting by remember { mutableStateOf(false) }
+    var importFeedback by remember { mutableStateOf<UrlImportFeedback?>(null) }
 
     BackHandler(enabled = isSaving) {
         // Prevent system/gesture back navigation while saving
@@ -138,6 +143,7 @@ fun AddEditScreen(
                     }
                     
                     url = app.url ?: ""
+                    importUrl = app.url ?: ""
                     email = app.email ?: ""
                     status = app.status
                     jobDescription = app.jobDescription ?: ""
@@ -262,6 +268,91 @@ fun AddEditScreen(
                     .padding(bottom = 90.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                UrlImportCard(
+                    importUrl = importUrl,
+                    onImportUrlChange = { importUrl = it },
+                    isExtracting = isExtracting,
+                    feedback = importFeedback,
+                    onFetch = {
+                        if (isExtracting) return@UrlImportCard
+                        focusManager.clearFocus()
+                        isExtracting = true
+                        importFeedback = null
+                        scope.launch {
+                            val result = JobUrlExtractor.extractJob(context, importUrl)
+                            isExtracting = false
+
+                            if (!result.ok) {
+                                importFeedback = UrlImportFeedback(
+                                    type = UrlImportFeedbackType.ERROR,
+                                    title = "Fetch Failed",
+                                    message = result.error
+                                        ?: "Could not fetch details from this link. Please try again."
+                                )
+                                return@launch
+                            }
+
+                            val extracted = result.data
+                            if (extracted != null) {
+                                if (extracted.role.isNotBlank()) role = extracted.role
+                                if (extracted.companyName.isNotBlank()) companyName = extracted.companyName
+                                if (extracted.jobDescription.isNotBlank()) jobDescription = extracted.jobDescription
+                                if (extracted.url.isNotBlank()) {
+                                    url = extracted.url
+                                    importUrl = extracted.url
+                                }
+                                if (!result.notAJobPosting && extracted.platform.isNotBlank()) {
+                                    val standardPlatforms = listOf("LinkedIn", "Indeed", "Email", "Website")
+                                    val matched = standardPlatforms.firstOrNull {
+                                        it.equals(extracted.platform, ignoreCase = true)
+                                    }
+                                    if (matched != null) {
+                                        platform = matched
+                                        customPlatformName = ""
+                                    } else {
+                                        platform = "Other"
+                                        customPlatformName = extracted.customPlatformName.ifBlank {
+                                            extracted.platform
+                                        }
+                                    }
+                                }
+                            }
+
+                            val filledSummary = JobUrlExtractor.formatExtractedFieldsSummary(result.extractedFields)
+                            val showAiIndicator = BuildConfig.DEBUG && result.usedAi
+                            importFeedback = when {
+                                result.notAJobPosting -> UrlImportFeedback(
+                                    type = UrlImportFeedbackType.WARNING,
+                                    title = "Not a Job Posting",
+                                    message = result.warning
+                                        ?: "This link does not look like a specific job posting. Check the URL or enter details manually.",
+                                    showAiIndicator = showAiIndicator
+                                )
+                                !result.warning.isNullOrBlank() -> UrlImportFeedback(
+                                    type = UrlImportFeedbackType.WARNING,
+                                    title = if (filledSummary.isNotBlank()) {
+                                        "Partially Filled ($filledSummary)"
+                                    } else {
+                                        "Partially Filled"
+                                    },
+                                    message = result.warning,
+                                    showAiIndicator = showAiIndicator
+                                )
+                                else -> UrlImportFeedback(
+                                    type = UrlImportFeedbackType.SUCCESS,
+                                    title = "Details Fetched",
+                                    message = if (filledSummary.isNotBlank()) {
+                                        "Filled $filledSummary. Review below before saving."
+                                    } else {
+                                        "Fields updated from link."
+                                    },
+                                    showAiIndicator = showAiIndicator
+                                )
+                            }
+                        }
+                    }
+                )
+
                 JobDetailsCard(
                     role = role,
                     onRoleChange = { role = it },

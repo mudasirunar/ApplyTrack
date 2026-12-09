@@ -1,8 +1,8 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import packageJson from './package.json'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -29,8 +29,68 @@ function autoUpdateSitemap() {
   }
 }
 
+// Dev-only middleware so `npm run dev` serves /api/extract-job locally using .env.local
+function localExtractJobApi(mode) {
+  return {
+    name: 'local-extract-job-api',
+    configureServer(server) {
+      const projectRoot = server.config.root
+      const env = loadEnv(mode, projectRoot, '')
+      for (const key of ['GEMINI_API_KEY', 'GEMINI_MODEL', 'GEMINI_FALLBACK_MODEL', 'FIREBASE_PROJECT_ID', 'VITE_FIREBASE_PROJECT_ID']) {
+        if (env[key] && !process.env[key]) {
+          process.env[key] = env[key]
+        }
+      }
+
+      server.middlewares.use('/api/extract-job', async (req, res, next) => {
+        if (req.url && req.url !== '/' && !req.url.startsWith('/?')) {
+          return next()
+        }
+
+        const chunks = []
+        for await (const chunk of req) {
+          chunks.push(chunk)
+        }
+        const rawBody = Buffer.concat(chunks).toString('utf8')
+
+        const mockReq = {
+          method: req.method,
+          headers: req.headers,
+          body: rawBody
+        }
+        const mockRes = {
+          setHeader: (k, v) => res.setHeader(k, v),
+          status: (code) => {
+            res.statusCode = code
+            return mockRes
+          },
+          json: (payload) => {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8')
+            res.end(JSON.stringify(payload))
+            return mockRes
+          },
+          end: (body) => {
+            res.end(body)
+            return mockRes
+          }
+        }
+
+        try {
+          const apiModuleUrl = `${pathToFileURL(path.resolve(projectRoot, 'api/extract-job.js')).href}?t=${Date.now()}`
+          const { default: handler } = await import(apiModuleUrl)
+          await handler(mockReq, mockRes)
+        } catch (err) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.end(JSON.stringify({ ok: false, error: err?.message || 'Local API error' }))
+        }
+      })
+    }
+  }
+}
+
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   define: {
     'import.meta.env.VITE_DEPLOY_ENV': JSON.stringify(process.env.VERCEL_ENV || ''),
     'import.meta.env.VITE_DEPLOY_BRANCH': JSON.stringify(process.env.VERCEL_GIT_COMMIT_REF || '')
@@ -38,6 +98,7 @@ export default defineConfig({
   plugins: [
     react(),
     autoUpdateSitemap(),
+    localExtractJobApi(mode),
     {
       name: 'html-transform-version',
       transformIndexHtml(html) {
@@ -71,4 +132,4 @@ export default defineConfig({
     host: true,
     allowedHosts: 'all'
   }
-})
+}))

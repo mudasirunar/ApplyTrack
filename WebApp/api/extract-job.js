@@ -1,5 +1,6 @@
 import { applyCorsHeaders, isOriginAllowed, requireFirebaseAuth } from './_lib/auth.js';
 import { fetchAndExtractJob } from './_lib/jobExtractor.js';
+import { checkRateLimit } from './_lib/rateLimit.js';
 
 export default async function handler(req, res) {
   applyCorsHeaders(req, res);
@@ -17,12 +18,25 @@ export default async function handler(req, res) {
     return res.status(403).json({ ok: false, error: 'Origin not allowed.' });
   }
 
+  let user;
   try {
-    await requireFirebaseAuth(req);
+    user = await requireFirebaseAuth(req);
   } catch (err) {
     return res.status(err.statusCode || 401).json({
       ok: false,
-      error: err.message || 'Authentication required.'
+      error: 'Please sign in to fetch job details from a URL.'
+    });
+  }
+
+  const rateLimit = checkRateLimit(user?.sub);
+  res.setHeader('X-RateLimit-Limit', String(rateLimit.limit));
+  res.setHeader('X-RateLimit-Remaining', String(rateLimit.remaining));
+
+  if (!rateLimit.allowed) {
+    res.setHeader('Retry-After', String(rateLimit.retryAfterSeconds));
+    return res.status(429).json({
+      ok: false,
+      error: 'Too many requests — please wait a moment and try again.'
     });
   }
 
@@ -31,13 +45,17 @@ export default async function handler(req, res) {
     try {
       body = JSON.parse(body);
     } catch {
-      return res.status(400).json({ ok: false, error: 'Invalid JSON request body.' });
+      return res.status(400).json({ ok: false, error: 'Invalid request format.' });
     }
   }
 
   const rawUrl = body?.url;
-  if (!rawUrl || typeof rawUrl !== 'string') {
-    return res.status(400).json({ ok: false, error: 'Missing "url" field in request body.' });
+  if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return res.status(400).json({ ok: false, error: 'Please paste a job URL first.' });
+  }
+
+  if (rawUrl.length > 2048) {
+    return res.status(400).json({ ok: false, error: 'That URL is too long. Please check the link and try again.' });
   }
 
   try {
@@ -46,7 +64,7 @@ export default async function handler(req, res) {
   } catch (err) {
     return res.status(400).json({
       ok: false,
-      error: err.message || 'Invalid job URL.'
+      error: err.message || 'Invalid job URL. Please check the link and try again.'
     });
   }
 }
