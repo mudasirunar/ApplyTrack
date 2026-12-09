@@ -39,6 +39,7 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      buildConfigField("String", "JOB_EXTRACTOR_URL", "\"https://apply-track-web.vercel.app/api/extract-job\"")
     }
   }
   compileOptions {
