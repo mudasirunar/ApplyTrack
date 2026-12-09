@@ -112,6 +112,14 @@ export function validateAndNormalizeUrl(rawUrl) {
     throw new Error('Private network IP addresses are not allowed.');
   }
 
+  // Normalize LinkedIn search/collections URLs with ?currentJobId=<id> to the direct job posting URL
+  if (host === 'linkedin.com' || host.endsWith('.linkedin.com')) {
+    const currentJobId = parsed.searchParams.get('currentJobId');
+    if (currentJobId && /^\d+$/.test(currentJobId.trim())) {
+      return new URL(`https://www.linkedin.com/jobs/view/${currentJobId.trim()}/`);
+    }
+  }
+
   return parsed;
 }
 
