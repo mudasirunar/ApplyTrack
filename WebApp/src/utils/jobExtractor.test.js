@@ -4,7 +4,7 @@ import {
   detectPlatformFromUrl,
   extractJobFromHtml,
   isPrivateOrReservedIp
-} from '../../../api/_lib/jobExtractor.js';
+} from '../../api/_lib/jobExtractor.js';
 
 describe('jobExtractor', () => {
   it('blocks SSRF private, loopback, and non-HTTP URLs', () => {
@@ -20,6 +20,13 @@ describe('jobExtractor', () => {
   it('normalizes URLs missing a scheme to https://', () => {
     const parsed = validateAndNormalizeUrl('linkedin.com/jobs/view/12345');
     expect(parsed.toString()).toBe('https://linkedin.com/jobs/view/12345');
+  });
+
+  it('normalizes LinkedIn search URLs with currentJobId to /jobs/view/<id>/', () => {
+    const parsed = validateAndNormalizeUrl(
+      'https://www.linkedin.com/jobs/search-results/?currentJobId=4498894898&keywords=Software%20Engineer'
+    );
+    expect(parsed.toString()).toBe('https://www.linkedin.com/jobs/view/4498894898/');
   });
 
   it('maps domains to ApplyTrack platforms accurately', () => {

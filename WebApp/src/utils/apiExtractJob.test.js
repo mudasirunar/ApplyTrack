@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import crypto from 'node:crypto';
-import handler from '../../../api/extract-job.js';
-import { isOriginAllowed, verifyFirebaseIdToken } from '../../../api/_lib/auth.js';
+import handler from '../../api/extract-job.js';
+import { isOriginAllowed, verifyFirebaseIdToken } from '../../api/_lib/auth.js';
 
 const TEST_KEYPAIR = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
