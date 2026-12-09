@@ -16,13 +16,13 @@ export function formatExtractedFieldsSummary(extractedFields = []) {
 export async function extractJobFromUrl(rawUrl) {
   const trimmed = String(rawUrl || '').trim();
   if (!trimmed) {
-    return { ok: false, error: 'Please paste a job posting URL first.' };
+    return { ok: false, error: 'Please paste a job URL first.' };
   }
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return {
       ok: false,
-      error: 'You are currently offline. Connect to the internet to auto-fill from a URL, or enter details manually.'
+      error: 'No internet connection. Check your network and try again.'
     };
   }
 
@@ -33,7 +33,7 @@ export async function extractJobFromUrl(rawUrl) {
   if (!idToken) {
     return {
       ok: false,
-      error: 'Please sign in to use URL auto-fill.'
+      error: 'Please sign in to fetch job details from a URL.'
     };
   }
 
@@ -49,17 +49,32 @@ export async function extractJobFromUrl(rawUrl) {
 
     const payload = await response.json().catch(() => null);
     if (!response.ok || !payload?.ok) {
+      if (response.status === 429) {
+        return {
+          ok: false,
+          error: payload?.error || 'Too many requests — please wait a moment and try again.'
+        };
+      }
+      if (response.status === 401) {
+        return {
+          ok: false,
+          error: payload?.error || 'Please sign in to fetch job details from a URL.'
+        };
+      }
       return {
         ok: false,
-        error: payload?.error || `Failed to extract job details (HTTP ${response.status}).`
+        error: payload?.error || 'Could not fetch details from this link. Please try again or enter them manually.'
       };
     }
 
     return payload;
   } catch {
+    const offlineNow = typeof navigator !== 'undefined' && !navigator.onLine;
     return {
       ok: false,
-      error: 'Network error while contacting the extractor service. Please try again or enter details manually.'
+      error: offlineNow
+        ? 'No internet connection. Check your network and try again.'
+        : 'Could not reach the server. Check your internet connection and try again.'
     };
   }
 }

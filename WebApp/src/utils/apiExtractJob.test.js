@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import crypto from 'node:crypto';
 import handler from '../../api/extract-job.js';
 import { isOriginAllowed, verifyFirebaseIdToken } from '../../api/_lib/auth.js';
+import { resetRateLimitStore } from '../../api/_lib/rateLimit.js';
 
 const TEST_KEYPAIR = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -131,11 +132,13 @@ describe('api/extract-job handler', () => {
 
   beforeEach(() => {
     process.env.FIREBASE_PROJECT_ID = 'applytrack-test';
+    resetRateLimitStore();
   });
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
     process.env.FIREBASE_PROJECT_ID = originalProjectId;
+    resetRateLimitStore();
     vi.restoreAllMocks();
   });
 
@@ -193,7 +196,7 @@ describe('api/extract-job handler', () => {
               "@type": "JobPosting",
               "title": "Backend Engineer",
               "hiringOrganization": { "name": "Vercel" },
-              "description": "<p>Build serverless infrastructure.</p>"
+              "description": "<p>Build serverless infrastructure and high-performance developer platforms used worldwide.</p>"
             }
           </script>
         </head>
@@ -236,5 +239,70 @@ describe('api/extract-job handler', () => {
     expect(res.body.data.role).toBe('Backend Engineer');
     expect(res.body.data.companyName).toBe('Vercel');
     expect(res.body.data.platform).toBe('Website');
+    expect(res.getHeader('x-ratelimit-limit')).toBe('12');
+    expect(res.getHeader('x-ratelimit-remaining')).toBe('11');
+  });
+
+  it('enforces per-user rate limit of 12 requests per minute with 429', async () => {
+    const { publicKey, privateKey } = TEST_KEYPAIR;
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const token = signTestJwt(
+      {
+        aud: 'applytrack-test',
+        iss: 'https://securetoken.google.com/applytrack-test',
+        sub: 'rate-limit-user',
+        iat: nowSec - 10,
+        exp: nowSec + 3600
+      },
+      privateKey,
+      'test-kid-1'
+    );
+
+    globalThis.fetch = vi.fn(async (url) => {
+      if (String(url).includes('googleapis.com/robot/v1/metadata')) {
+        return {
+          ok: true,
+          headers: { get: () => 'max-age=3600' },
+          json: async () => ({ 'test-kid-1': publicKey })
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        url: 'https://vercel.com/careers/backend-engineer',
+        headers: { get: () => 'text/html; charset=utf-8' },
+        arrayBuffer: async () =>
+          new TextEncoder().encode(
+            `<html><head><script type="application/ld+json">{"@type":"JobPosting","title":"SWE","hiringOrganization":{"name":"Vercel"},"description":"Build global serverless platforms and edge networks for developers everywhere."}</script></head><body></body></html>`
+          ).buffer
+      };
+    });
+
+    for (let i = 0; i < 12; i += 1) {
+      const res = createMockRes();
+      await handler(
+        {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}` },
+          body: { url: 'https://vercel.com/careers/backend-engineer' }
+        },
+        res
+      );
+      expect(res.statusCode).toBe(200);
+    }
+
+    const blockedRes = createMockRes();
+    await handler(
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: { url: 'https://vercel.com/careers/backend-engineer' }
+      },
+      blockedRes
+    );
+    expect(blockedRes.statusCode).toBe(429);
+    expect(blockedRes.body.error).toMatch(/too many requests/i);
+    expect(Number(blockedRes.getHeader('retry-after'))).toBeGreaterThanOrEqual(1);
   });
 });

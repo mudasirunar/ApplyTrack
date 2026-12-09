@@ -226,32 +226,38 @@
   }
 }
 
-/* Quick Fill from Job Link */
+/* Import from URL */
+.quick-fill-card {
+  border: 1px solid var(--brand-outline);
+  background-color: var(--bg-surface);
+}
+
 .quick-fill-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 8px;
+  padding-bottom: 10px;
   margin-bottom: 10px;
   border-bottom: 1px solid var(--brand-outline);
 }
 
-.quick-fill-badge {
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px 8px;
-  border-radius: var(--border-radius-full);
-  background-color: var(--link-blue-tint);
-  color: var(--link-blue);
+.quick-fill-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--brand-primary);
+}
+
+.quick-fill-icon {
+  flex-shrink: 0;
+  opacity: 0.9;
 }
 
 .quick-fill-subtitle {
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   color: var(--text-secondary);
-  margin-bottom: 12px;
+  margin-bottom: 14px;
   line-height: 1.45;
 }
 
@@ -277,17 +283,29 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   white-space: nowrap;
-  min-height: 40px;
+  min-height: 42px;
+  min-width: 104px;
+  padding: 0 20px;
+  font-weight: 600;
 }
 
 .quick-fill-feedback {
   margin-top: 12px;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border-radius: var(--border-radius-sm);
   font-size: 0.82rem;
   line-height: 1.45;
   border: 1px solid transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quick-fill-feedback-title {
+  font-weight: 700;
+  font-size: 0.82rem;
 }
 
 .quick-fill-feedback.success {
@@ -296,14 +314,34 @@
   color: var(--text-primary);
 }
 
+.quick-fill-feedback.success .quick-fill-feedback-title {
+  color: var(--accent-green);
+}
+
 .quick-fill-feedback.warning {
   background-color: var(--warning-amber-tint);
   border-color: rgba(255, 179, 0, 0.45);
   color: var(--text-primary);
 }
 
+.quick-fill-feedback.warning .quick-fill-feedback-title {
+  color: #b27b00;
+}
+
+[data-theme='dark'] .quick-fill-feedback.warning .quick-fill-feedback-title {
+  color: var(--warning-amber);
+}
+
 .quick-fill-feedback.error {
   background-color: var(--error-red-tint);
   border-color: rgba(229, 57, 53, 0.35);
+  color: var(--text-primary);
+}
+
+.quick-fill-feedback.error .quick-fill-feedback-title {
   color: var(--error-red);
+}
+
+[data-theme='dark'] .quick-fill-feedback.error .quick-fill-feedback-title {
+  color: #ef5350;
 }

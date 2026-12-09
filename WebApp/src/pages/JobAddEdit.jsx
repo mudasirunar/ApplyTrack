@@ -370,13 +370,13 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
     if (!result.ok) {
       setExtractFeedback({
         type: 'error',
-        title: 'Auto-Fill Failed',
+        title: 'Fetch Failed',
         message: result.error
       });
       return;
     }
 
-    const { data, extractedFields = [], warning } = result;
+    const { data, extractedFields = [], warning, notAJobPosting } = result;
     if (data) {
       if (data.role) setRole(data.role);
       if (data.companyName) setCompanyName(data.companyName);
@@ -385,7 +385,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
         setUrl(data.url);
         setQuickFillUrl(data.url);
       }
-      if (data.platform) {
+      if (!notAJobPosting && data.platform) {
         const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website'];
         const matched = standardPlatforms.find((sp) => sp.toLowerCase() === data.platform.toLowerCase());
         if (matched) {
@@ -399,17 +399,23 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
     }
 
     const filledSummary = formatExtractedFieldsSummary(extractedFields);
-    if (warning) {
+    if (notAJobPosting) {
       setExtractFeedback({
         type: 'warning',
-        title: filledSummary ? `Partially Filled (${filledSummary})` : 'Partial Auto-Fill',
+        title: 'Not a Job Posting',
+        message: warning || 'This link does not look like a specific job posting. Check the URL or enter details manually.'
+      });
+    } else if (warning) {
+      setExtractFeedback({
+        type: 'warning',
+        title: filledSummary ? `Partially Filled (${filledSummary})` : 'Partially Filled',
         message: warning
       });
     } else {
       setExtractFeedback({
         type: 'success',
-        title: 'Job Details Extracted',
-        message: filledSummary ? `Filled: ${filledSummary}. Review the fields below before saving.` : 'Fields updated from link.'
+        title: 'Details Fetched',
+        message: filledSummary ? `Filled ${filledSummary}. Review below before saving.` : 'Fields updated from link.'
       });
     }
   };
@@ -500,20 +506,25 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
 
         <form id="job-add-edit-form" onSubmit={handleSubmit} className="form-grid" style={{ gap: '20px' }}>
 
-          {/* Quick Fill from Job Link */}
+          {/* Import from URL */}
           <div className="card-base form-card quick-fill-card">
             <div className="quick-fill-header">
-              <h3 className="form-card-title" style={{ marginBottom: 0, borderBottom: 'none', paddingBottom: 0 }}>
-                Quick Fill from Job Link
-              </h3>
-              <span className="quick-fill-badge">Beta</span>
+              <div className="quick-fill-title-group">
+                <svg className="quick-fill-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                </svg>
+                <h3 className="form-card-title" style={{ marginBottom: 0, borderBottom: 'none', paddingBottom: 0 }}>
+                  Import from URL
+                </h3>
+              </div>
             </div>
             <p className="quick-fill-subtitle">
-              Paste a job posting URL (LinkedIn, Indeed, Greenhouse, Lever, or company career page) to auto-fill details.
+              Paste any job link to fill in the details automatically.
             </p>
             <div className="quick-fill-row">
               <input
-                type="text"
+                type="url"
                 value={quickFillUrl}
                 onChange={(e) => setQuickFillUrl(e.target.value)}
                 onKeyDown={(e) => {
@@ -523,7 +534,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
                   }
                 }}
                 className="form-input quick-fill-input"
-                placeholder="https://www.linkedin.com/jobs/view/... or company careers link"
+                placeholder="Paste job URL here..."
                 disabled={isExtracting}
               />
               <button
@@ -538,13 +549,14 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
                     <span>Fetching...</span>
                   </>
                 ) : (
-                  <span>Auto-Fill</span>
+                  <span>Fetch</span>
                 )}
               </button>
             </div>
             {extractFeedback && (
               <div className={`quick-fill-feedback ${extractFeedback.type}`} role="status">
-                <strong>{extractFeedback.title}:</strong> {extractFeedback.message}
+                <strong className="quick-fill-feedback-title">{extractFeedback.title}</strong>
+                <span>{extractFeedback.message}</span>
               </div>
             )}
           </div>

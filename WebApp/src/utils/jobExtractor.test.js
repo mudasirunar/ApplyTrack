@@ -1,12 +1,28 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   validateAndNormalizeUrl,
   detectPlatformFromUrl,
   extractJobFromHtml,
+  extractCleanPageText,
+  fetchAndExtractJob,
   isPrivateOrReservedIp
 } from '../../api/_lib/jobExtractor.js';
+import { extractJobWithLlm } from '../../api/_lib/llmExtractor.js';
 
 describe('jobExtractor', () => {
+  const originalFetch = globalThis.fetch;
+  const originalApiKey = process.env.GEMINI_API_KEY;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    if (originalApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalApiKey;
+    }
+    vi.restoreAllMocks();
+  });
+
   it('blocks SSRF private, loopback, and non-HTTP URLs', () => {
     expect(() => validateAndNormalizeUrl('http://127.0.0.1/test')).toThrow();
     expect(() => validateAndNormalizeUrl('http://169.254.169.254/latest/meta-data')).toThrow();
@@ -29,7 +45,7 @@ describe('jobExtractor', () => {
     expect(parsed.toString()).toBe('https://www.linkedin.com/jobs/view/4498894898/');
   });
 
-  it('maps domains to ApplyTrack platforms accurately', () => {
+  it('maps hostnames to ApplyTrack platforms strictly by domain (ignoring query params)', () => {
     expect(detectPlatformFromUrl(new URL('https://www.linkedin.com/jobs/view/1'))).toEqual({
       platform: 'LinkedIn',
       customPlatformName: ''
@@ -42,7 +58,15 @@ describe('jobExtractor', () => {
       platform: 'Other',
       customPlatformName: 'Glassdoor'
     });
-    expect(detectPlatformFromUrl(new URL('https://careers.stripe.com/jobs/123'))).toEqual({
+    expect(detectPlatformFromUrl(new URL('https://boards.greenhouse.io/stripe/jobs/123'))).toEqual({
+      platform: 'Other',
+      customPlatformName: 'Greenhouse'
+    });
+    expect(detectPlatformFromUrl(new URL('https://jobs.lever.co/acme/123'))).toEqual({
+      platform: 'Other',
+      customPlatformName: 'Lever'
+    });
+    expect(detectPlatformFromUrl(new URL('https://careers.stripe.com/jobs/123?utm_source=linkedin'))).toEqual({
       platform: 'Website',
       customPlatformName: ''
     });
@@ -58,7 +82,7 @@ describe('jobExtractor', () => {
               "@type": "JobPosting",
               "title": "Senior Frontend Engineer",
               "hiringOrganization": { "@type": "Organization", "name": "Stripe" },
-              "description": "<p>Build <strong>checkout</strong> experiences.</p><ul><li>React</li><li>TypeScript</li></ul>"
+              "description": "<p>Build <strong>checkout</strong> experiences for millions of businesses around the world.</p><ul><li>React</li><li>TypeScript</li></ul>"
             }
           </script>
         </head>
@@ -67,12 +91,14 @@ describe('jobExtractor', () => {
     `;
     const result = extractJobFromHtml(html, 'https://stripe.com/jobs/123');
     expect(result.partial).toBe(false);
+    expect(result.hasCompleteJsonLd).toBe(true);
     expect(result.data).toEqual({
       role: 'Senior Frontend Engineer',
       companyName: 'Stripe',
       platform: 'Website',
       customPlatformName: '',
-      jobDescription: 'Build checkout experiences.\n\n• React\n• TypeScript',
+      jobDescription:
+        'Build checkout experiences for millions of businesses around the world.\n\n• React\n• TypeScript',
       url: 'https://stripe.com/jobs/123'
     });
     expect(result.missingFields).toEqual([]);
@@ -94,6 +120,150 @@ describe('jobExtractor', () => {
     expect(result.data.companyName).toBe('Acme Corp');
     expect(result.data.platform).toBe('LinkedIn');
     expect(result.data.jobDescription).toBe('Work on Jetpack Compose and Kotlin.');
+  });
+
+  it('rejects non-job pages like Google Search Console in deterministic mode', () => {
+    const html = `
+      <html>
+        <head>
+          <title>Google Search Console</title>
+          <meta property="og:site_name" content="Google Search Console" />
+          <meta name="description" content="Search Console tools and reports help you measure your site's Search traffic and performance." />
+        </head>
+        <body><main><h1>Welcome to Google Search Console</h1><p>Improve your performance on Google Search.</p></main></body>
+      </html>
+    `;
+    const result = extractJobFromHtml(html, 'https://search.google.com/search-console/about');
+    expect(result.hasJobSignals).toBe(false);
+    expect(result.data.role).toBe('');
+    expect(result.data.companyName).toBe('');
+    expect(result.data.jobDescription).toBe('');
+  });
+
+  it('strips scripts, styles, nav, and footer when preparing clean text for LLM', () => {
+    const html = `
+      <html>
+        <body>
+          <nav>Home | About | Login</nav>
+          <main>
+            <h1>Platform Engineer</h1>
+            <script>window.__SECRET__ = 1;</script>
+            <style>.a { color: red; }</style>
+            <p>We are hiring a Platform Engineer to build distributed systems with Go and Kubernetes across multiple regions.</p>
+          </main>
+          <footer>Copyright 2026</footer>
+        </body>
+      </html>
+    `;
+    const text = extractCleanPageText(html);
+    expect(text).toContain('Platform Engineer');
+    expect(text).toContain('distributed systems');
+    expect(text).not.toContain('window.__SECRET__');
+    expect(text).not.toContain('Copyright 2026');
+  });
+
+  it('uses gemini-4-hydrogen first and falls back to gemini-3.5-flash-lite on 429', async () => {
+    process.env.GEMINI_API_KEY = 'test-key-123';
+    const calledUrls = [];
+
+    globalThis.fetch = vi.fn(async (url) => {
+      calledUrls.push(String(url));
+      if (String(url).includes('gemini-4-hydrogen')) {
+        return { ok: false, status: 429 };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      isJobPosting: true,
+                      role: 'Junior Software Engineer',
+                      companyName: 'TechLabs',
+                      jobDescription: 'Build web and mobile apps.\n\n• Write clean TypeScript',
+                      platformName: 'Workable'
+                    })
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      };
+    });
+
+    const result = await extractJobWithLlm({
+      url: 'https://apply.example.com/jr-swe',
+      pageTitle: 'Junior Software Engineer',
+      cleanText: 'TechLabs is hiring a Junior Software Engineer.'
+    });
+
+    expect(calledUrls[0]).toContain('gemini-4-hydrogen');
+    expect(calledUrls[1]).toContain('gemini-3.5-flash-lite');
+    expect(result).toMatchObject({
+      isJobPosting: true,
+      role: 'Junior Software Engineer',
+      companyName: 'TechLabs',
+      platformName: 'Workable',
+      modelUsed: 'gemini-3.5-flash-lite'
+    });
+  });
+
+  it('rejects non-job page when LLM returns isJobPosting: false', async () => {
+    process.env.GEMINI_API_KEY = 'test-key-123';
+
+    globalThis.fetch = vi.fn(async (url) => {
+      if (String(url).includes('generativelanguage.googleapis.com')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        isJobPosting: false,
+                        role: '',
+                        companyName: '',
+                        jobDescription: '',
+                        platformName: ''
+                      })
+                    }
+                  ]
+                }
+              }
+            ]
+          })
+        };
+      }
+      const html = `
+        <html>
+          <head><title>Google Search Console</title></head>
+          <body><main><h1>Google Search Console</h1><p>Measure your site Search traffic and performance, fix issues, and make your site shine in Google Search results.</p></main></body>
+        </html>
+      `;
+      return {
+        ok: true,
+        status: 200,
+        url: 'https://search.google.com/search-console/about',
+        headers: { get: () => 'text/html; charset=utf-8' },
+        arrayBuffer: async () => new TextEncoder().encode(html).buffer
+      };
+    });
+
+    const result = await fetchAndExtractJob('https://search.google.com/search-console/about');
+    expect(result.ok).toBe(true);
+    expect(result.notAJobPosting).toBe(true);
+    expect(result.data.role).toBe('');
+    expect(result.data.companyName).toBe('');
+    expect(result.data.jobDescription).toBe('');
+    expect(result.warning).toMatch(/does not look like a specific job posting/i);
   });
 
   it('reports missing fields when a page has minimal metadata', () => {

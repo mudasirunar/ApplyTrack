@@ -28,8 +28,10 @@ android {
     }
     val supabaseUrl = localProperties.getProperty("supabase.url") ?: "https://your-project-id.supabase.co"
     val supabaseKey = localProperties.getProperty("supabase.anonkey") ?: ""
+    val jobExtractorUrl = localProperties.getProperty("job.extractor.url") ?: "https://apply-track-web.vercel.app/api/extract-job"
     buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
     buildConfigField("String", "SUPABASE_KEY", "\"$supabaseKey\"")
+    buildConfigField("String", "JOB_EXTRACTOR_URL", "\"$jobExtractorUrl\"")
   }
 
   buildTypes {
