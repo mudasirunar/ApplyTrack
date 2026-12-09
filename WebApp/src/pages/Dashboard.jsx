@@ -429,7 +429,12 @@ export default function Dashboard({ setActiveTab, setFilters }) {
     <div className="content-container dashboard-container animate-fade-in">
       {/* Dashboard Header */}
       <div className="dashboard-header">
-        <h2 className="dashboard-greeting">Your Personal Job Tracker</h2>
+        <h2 className="dashboard-greeting">
+          Your Personal Job Tracker
+          {(import.meta.env.VITE_DEPLOY_BRANCH === 'staging' || import.meta.env.VITE_DEPLOY_ENV === 'preview') && (
+            <span className="dashboard-env-tag">staging</span>
+          )}
+        </h2>
         <p className="dashboard-subtext">
           {dashboardMessage}
         </p>
