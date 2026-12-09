@@ -5,7 +5,7 @@ Thank you for your interest in contributing to **ApplyTrack**! We welcome contri
 ApplyTrack is an open-source, privacy-first career tracker designed to work offline-first across two clients:
 - **Android App:** Built with Kotlin, Jetpack Compose, Material 3, and Room.
 - **Web App:** Built with React 19, Vite, and modern CSS.
-- **Backend / Sync:** Cloud Firestore for structured metadata and Supabase Storage for resume/document attachments.
+- **Backend / Sync & Serverless API:** Cloud Firestore for structured metadata, Supabase Storage for resume/document attachments, and Vercel Serverless Functions (`WebApp/api/`) for URL job auto-fill (deterministic `schema.org/JobPosting` parsing with optional Google Gemini AI fallback).
 
 ---
 
@@ -32,6 +32,8 @@ ApplyTrack/
 ├── AndroidApp/
 │   └── ApplyTrack/         # Native Android application (Kotlin + Gradle)
 ├── WebApp/                 # React 19 + Vite web companion application
+│   ├── api/                # Vercel Serverless API (/api/extract-job & _lib helpers)
+│   └── src/                # React UI, Sync Engine, and Vitest unit tests
 ├── docs/                   # Documentation and screenshot assets
 ├── .github/                # Issue templates, PR templates, and CI workflows
 ├── CONTRIBUTING.md          # This guide
@@ -66,7 +68,7 @@ You can contribute to **either** client without needing to set up both!
    ```bash
    cp .env.example .env.local
    ```
-   *(Fill in your Firebase & Supabase test credentials, or use dummy values if running in offline mode).*
+   *(Fill in your Firebase & Supabase test credentials, or use dummy values if running in offline mode. To test the AI fallback path in `/api/extract-job` locally, add your own server-side `GEMINI_API_KEY` to `.env.local` — never commit real keys.)*
 
 5. **Configure Cloud Services (Optional for Local Offline Testing):**
    - **Firestore Rules:** If using your own Firebase project, apply the security rules from [`firestore.rules`](firestore.rules) in your Firebase Console under **Firestore Database ➔ Rules**.
@@ -76,7 +78,7 @@ You can contribute to **either** client without needing to set up both!
    ```bash
    npm run dev
    ```
-   Open `http://localhost:5173` in your browser.
+   Open `http://localhost:5173` in your browser. The Vite dev server mounts `/api/extract-job` locally via middleware in `vite.config.js`, so you can test URL extraction end-to-end without deploying.
 
 ---
 
@@ -96,7 +98,7 @@ You can contribute to **either** client without needing to set up both!
    cd AndroidApp/ApplyTrack
    cp local.properties.example local.properties
    ```
-   Add your Android SDK path and test Supabase credentials if testing cloud sync.
+   Add your Android SDK path and test Supabase credentials if testing cloud sync. For debug builds, you can optionally set `job.extractor.url` in `local.properties` to test against a staging or local extractor endpoint (release builds always use the production endpoint).
 
 4. **Configure Firebase Services:**
    Copy the example dummy configuration:
@@ -116,10 +118,11 @@ You can contribute to **either** client without needing to set up both!
 
 ### Cloud Backend Setup (Optional for Local Offline Testing)
 
-The project operates in **offline/guest mode** with the provided example files. If you want to connect your own cloud backend for cross-device sync:
+The project operates in **offline/guest mode** with the provided example files. If you want to connect your own cloud backend for cross-device sync or deploy the URL extraction API:
 1. **Firebase Authentication:** In your Firebase Console under **Build ➔ Authentication ➔ Sign-in method**, enable both **Google** and **Anonymous** providers.
 2. **Cloud Firestore Rules:** Apply the security rules from [`firestore.rules`](firestore.rules) in your Firebase Console under **Firestore Database ➔ Rules**.
 3. **Supabase Storage Bucket & Policies:** In your Supabase project's **SQL Editor**, run the script in [`supabase/storage_rules.sql`](supabase/storage_rules.sql) to provision the `ApplyTrack` storage bucket and row-level security policies.
+4. **URL Extraction API (Optional):** When deploying `WebApp/` to Vercel, configure `GEMINI_API_KEY` as a server-side secret to enable Gemini AI fallback extraction alongside deterministic JSON-LD parsing.
 
 ---
 
@@ -176,11 +179,11 @@ Examples:
 
 Before submitting your PR, ensure the corresponding tests pass:
 
-### For Web Changes:
+### For Web & API Changes:
 ```bash
 cd WebApp
 npm run lint     # Check for lint errors (oxlint)
-npm test         # Run automated unit tests (vitest)
+npm test         # Run automated unit tests (vitest, incl. URL extractor & API tests)
 npm run build    # Verify production compilation
 ```
 

@@ -10,6 +10,7 @@ assignees: ''
 - [ ] Web Application (Browser)
 - [ ] Android Application (Mobile)
 - [ ] Cloud Sync / Data Integration (Firestore / Supabase)
+- [ ] URL Job Auto-Fill (`/api/extract-job`)
 
 ### 2. Describe the Bug
 A clear and concise description of what the bug is.
@@ -34,7 +35,7 @@ If applicable, add screenshots or videos to help explain your problem.
 - **For Android:**
   - Device: [e.g. Pixel 8, Samsung Galaxy S23, Emulator]
   - Android OS Version: [e.g. Android 14, Android 13]
-  - App Version: [e.g. v3.2.0]
+  - App Version: [e.g. v3.4.0]
 
 ### 7. Additional Context
 Add any other context about the problem here (e.g. error logs, offline vs online state).
