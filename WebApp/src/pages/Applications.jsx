@@ -390,7 +390,9 @@ export default function Applications({
   setIsSelectionMode,
   selectedIds,
   setSelectedIds,
-  searchFocusTick = 0
+  searchFocusTick = 0,
+  includePastStatus = false,
+  setIncludePastStatus
 }) {
   const [applications, setApplications] = useState(db.getApplications());
   const [analytics, setAnalytics] = useState(db.getAnalytics());
@@ -538,7 +540,12 @@ export default function Applications({
 
     // 2. Status Filter Chip
     if (['Applied', 'Saved', 'Interview', 'Offer', 'Rejected'].includes(filters.statusFilter)) {
-      list = list.filter(a => a.status === filters.statusFilter);
+      list = list.filter(a =>
+        a.status === filters.statusFilter ||
+        (includePastStatus &&
+          Array.isArray(a.statusHistory) &&
+          a.statusHistory.some(entry => entry?.status === filters.statusFilter))
+      );
     } else if (filters.statusFilter === 'Response') {
       list = list.filter(a => ['Interview', 'Offer', 'Rejected'].includes(a.status));
     }
@@ -1100,10 +1107,31 @@ export default function Applications({
           />
           
           {/* SORTING INFO ROW */}
-          <div className="sort-info-row">
-            <span className="sort-info-text">
-              Showing {filteredApps.length} of {applications.length}
-            </span>
+          {['Applied', 'Saved', 'Interview', 'Offer', 'Rejected'].includes(filters.statusFilter) && (
+            <div className="showing-count-row">
+              <span className="showing-count-text">
+                Showing {filteredApps.length} of {applications.length}
+              </span>
+            </div>
+          )}
+          <div className={`sort-info-row${['Applied', 'Saved', 'Interview', 'Offer', 'Rejected'].includes(filters.statusFilter) ? ' has-include-past' : ''}`}>
+            {['Applied', 'Saved', 'Interview', 'Offer', 'Rejected'].includes(filters.statusFilter) ? (
+              <label className="include-past-toggle">
+                <input
+                  type="checkbox"
+                  checked={includePastStatus}
+                  onChange={(e) => setIncludePastStatus && setIncludePastStatus(e.target.checked)}
+                />
+                <span className="include-past-track" aria-hidden="true">
+                  <span className="include-past-thumb" />
+                </span>
+                <span className="include-past-label">Include past</span>
+              </label>
+            ) : (
+              <span className="sort-info-text">
+                Showing {filteredApps.length} of {applications.length}
+              </span>
+            )}
             <div style={{ position: 'relative' }}>
               <button onClick={() => setShowSortMenu(!showSortMenu)} className="sort-trigger-btn">
                 <span>Sort: {SORT_OPTIONS[sortOption]}</span>

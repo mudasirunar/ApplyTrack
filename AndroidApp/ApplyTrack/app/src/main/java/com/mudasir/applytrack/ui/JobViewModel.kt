@@ -61,6 +61,7 @@ class JobViewModel(
     // Current Search & Filter states
     val searchQuery = MutableStateFlow("")
     val statusFilter = MutableStateFlow("All") // "All", "Applied", "Interview", "Offer", "Rejected", "Saved", "Date"
+    val includePastStatus = MutableStateFlow(false)
     val dateFilterState = MutableStateFlow(DateFilterState())
     fun updateDateFilter(update: DateFilterState.() -> DateFilterState) {
         dateFilterState.value = dateFilterState.value.update()
@@ -147,7 +148,8 @@ class JobViewModel(
         val dateFilterState: DateFilterState,
         val sortOption: SortOption,
         val selectedResume: String,
-        val selectedPlatform: String
+        val selectedPlatform: String,
+        val includePast: Boolean
     )
 
     private val filterParamsFlow: Flow<FilterParams> = combine(
@@ -157,7 +159,8 @@ class JobViewModel(
             dateFilterState,
             sortOption,
             selectedResume,
-            selectedPlatform
+            selectedPlatform,
+            includePastStatus
         )
     ) { array ->
         FilterParams(
@@ -166,7 +169,8 @@ class JobViewModel(
             dateFilterState = array[2] as DateFilterState,
             sortOption = array[3] as SortOption,
             selectedResume = array[4] as String,
-            selectedPlatform = array[5] as String
+            selectedPlatform = array[5] as String,
+            includePast = array[6] as Boolean
         )
     }
 
@@ -196,6 +200,7 @@ class JobViewModel(
     fun resetUIState() {
         searchQuery.value = ""
         statusFilter.value = "All"
+        includePastStatus.value = false
         dateFilterState.value = DateFilterState()
         dashboardYear.value = Calendar.getInstance().get(Calendar.YEAR).toString()
         selectedResume.value = "Select---"
@@ -333,8 +338,11 @@ class JobViewModel(
                 // Show all
             }
             else -> {
-                result = result.filter {
-                    it.status.equals(params.status, ignoreCase = true)
+                result = result.filter { app ->
+                    app.status.equals(params.status, ignoreCase = true) ||
+                        (params.includePast && app.statusHistory?.any {
+                            it.status.equals(params.status, ignoreCase = true)
+                        } == true)
                 }
             }
         }

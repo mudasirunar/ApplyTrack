@@ -66,6 +66,7 @@ fun ApplicationsScreen(
     val selectedResume by viewModel.selectedResume.collectAsStateWithLifecycle()
     val resumeSearchQuery by viewModel.resumeSearchQuery.collectAsStateWithLifecycle()
     val selectedPlatform by viewModel.selectedPlatform.collectAsStateWithLifecycle()
+    val includePastStatus by viewModel.includePastStatus.collectAsStateWithLifecycle()
     
     var jobToDelete by remember { mutableStateOf<JobApplication?>(null) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
@@ -249,14 +250,18 @@ fun ApplicationsScreen(
                 }
 
                 if (!isSelectionModeActive) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    val isStatusChipActive = statusFilter in setOf("Applied", "Saved", "Interview", "Offer", "Rejected")
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     // Sort Info Row
                     SortInfoRow(
                         filteredCount = apps.size,
                         totalCount = stats.total,
                         sortOption = sortOption,
-                        onClick = { showSortBottomSheet = true }
+                        onClick = { showSortBottomSheet = true },
+                        showIncludePast = isStatusChipActive,
+                        includePast = includePastStatus,
+                        onIncludePastChange = { viewModel.includePastStatus.value = it }
                     )
                 }
 
