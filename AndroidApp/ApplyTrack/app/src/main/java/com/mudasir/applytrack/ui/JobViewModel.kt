@@ -485,9 +485,14 @@ class JobViewModel(
         val responses = interviews + offers + rejected
         val activeTotal = total - saved
 
+        fun hasReachedInterview(app: JobApplication): Boolean =
+            app.status.equals("Interview", ignoreCase = true) ||
+                (app.statusHistory?.any { it.status.equals("Interview", ignoreCase = true) } == true)
+
+        val everInterviewed = apps.count(::hasReachedInterview)
         val successRate = if (activeTotal > 0) (offers.toFloat() / activeTotal * 100f) else 0f
         val rejectionRate = if (activeTotal > 0) (rejected.toFloat() / activeTotal * 100f) else 0f
-        val interviewRate = if (activeTotal > 0) (interviews.toFloat() / activeTotal * 100f) else 0f
+        val interviewRate = if (activeTotal > 0) (everInterviewed.toFloat() / activeTotal * 100f) else 0f
         val responseRate = if (activeTotal > 0) ((interviews + offers + rejected).toFloat() / activeTotal * 100f) else 0f
 
         // Platform analytics (group custom platforms under "Other" to align with dropdown options)
@@ -515,7 +520,7 @@ class JobViewModel(
                 ResumeStat(
                     resumeName = name,
                     totalUsed = resumeApps.size,
-                    interviewCount = resumeApps.count { it.status.equals("Interview", ignoreCase = true) },
+                    interviewCount = resumeApps.count(::hasReachedInterview),
                     offerCount = resumeApps.count { it.status.equals("Offer", ignoreCase = true) },
                     rejectedCount = resumeApps.count { it.status.equals("Rejected", ignoreCase = true) }
                 )

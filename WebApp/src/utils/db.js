@@ -1321,10 +1321,15 @@ export const db = {
     const rejected = apps.filter(a => a.status === 'Rejected').length;
     const responses = interviews + offers + rejected;
 
+    const hasReachedInterview = (app) =>
+      app.status === 'Interview' ||
+      (Array.isArray(app.statusHistory) && app.statusHistory.some(entry => entry?.status === 'Interview'));
+    const everInterviewed = apps.filter(hasReachedInterview).length;
+
     const activeTotal = total - saved;
     const successRate = activeTotal > 0 ? Math.round((offers / activeTotal) * 100) : 0;
     const rejectionRate = activeTotal > 0 ? Math.round((rejected / activeTotal) * 100) : 0;
-    const interviewRate = activeTotal > 0 ? Math.round((interviews / activeTotal) * 100) : 0;
+    const interviewRate = activeTotal > 0 ? Math.round((everInterviewed / activeTotal) * 100) : 0;
     const responseRate = activeTotal > 0 ? Math.round(((interviews + offers + rejected) / activeTotal) * 100) : 0;
 
     const now = new Date();
@@ -1384,9 +1389,10 @@ export const db = {
         };
       }
       resumeMap[resName].totalUsed += 1;
-      if (a.status === 'Interview') {
+      if (hasReachedInterview(a)) {
         resumeMap[resName].interviewCount += 1;
-      } else if (a.status === 'Offer') {
+      }
+      if (a.status === 'Offer') {
         resumeMap[resName].offerCount += 1;
       } else if (a.status === 'Rejected') {
         resumeMap[resName].rejectedCount += 1;
