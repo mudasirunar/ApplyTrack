@@ -24,7 +24,9 @@ export default function KeyboardShortcutsModal({ isOpen, onClose }) {
 
   if (!isOpen) return null;
 
-  const modKey = isMacPlatform() ? '⌘' : 'Ctrl';
+  const isMac = isMacPlatform();
+  const modKey = isMac ? '⌘' : 'Ctrl';
+  const deleteKey = isMac ? '⌫' : 'Del';
 
   const sections = [
     {
@@ -41,6 +43,7 @@ export default function KeyboardShortcutsModal({ isOpen, onClose }) {
       items: [
         { label: 'New application (Dashboard / Applications)', combos: [['N']] },
         { label: 'Edit application (Job Detail)', combos: [['E']] },
+        { label: 'Delete application (Job Detail)', combos: [[modKey, deleteKey]] },
         { label: 'Save application (Add / Edit Job)', combos: [[modKey, 'S']] },
       ],
     },

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../utils/db';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
-import { useEscapeKey } from '../utils/keyboardShortcuts';
+import { useEscapeKey, isPrimaryModifier, isEditableTarget, hasOpenModalOverlay } from '../utils/keyboardShortcuts';
 import { 
   ChevronIcon, 
   EditIcon,
@@ -156,6 +156,24 @@ export default function JobDetail({ jobId, setActiveTab, setSelectedJobId }) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showRemoteDeleteModal, setShowRemoteDeleteModal] = useState(false);
   const isDeletingLocally = React.useRef(false);
+
+  // Cmd/Ctrl + Delete (or Backspace on macOS) opens the delete confirmation modal
+  useEffect(() => {
+    const handleDeleteShortcut = (event) => {
+      if (event.defaultPrevented) return;
+      if (
+        isPrimaryModifier(event) &&
+        (event.key === 'Delete' || event.key === 'Backspace') &&
+        !isEditableTarget(event.target) &&
+        !hasOpenModalOverlay()
+      ) {
+        event.preventDefault();
+        setShowDeleteModal(true);
+      }
+    };
+    window.addEventListener('keydown', handleDeleteShortcut);
+    return () => window.removeEventListener('keydown', handleDeleteShortcut);
+  }, []);
 
   // Load app data
   useEffect(() => {
