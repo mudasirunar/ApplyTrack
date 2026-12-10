@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../utils/db';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useEscapeKey } from '../utils/keyboardShortcuts';
 import { 
   AppIcon, 
   DashboardIcon, 
@@ -14,6 +15,7 @@ import './MainLayout.css';
 
 function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConfirm, onCancel }) {
   useBodyScrollLock(true);
+  useEscapeKey(onCancel, true);
 
   return (
     <div className="modal-overlay" onClick={onCancel}>

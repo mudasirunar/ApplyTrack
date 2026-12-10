@@ -54,6 +54,32 @@
   opacity: 0.7;
 }
 
+.search-shortcut-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--brand-outline);
+  background-color: var(--bg-surface-variant);
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 768px) {
+  .search-shortcut-hint {
+    display: none;
+  }
+}
+
 /* Filter chips */
 .filter-chips-scroll {
   display: flex;
@@ -211,6 +237,109 @@
   width: 16px;
   height: 16px;
   fill: currentColor;
+}
+
+.showing-count-row {
+  display: flex;
+  align-items: center;
+  padding: 2px 4px 0;
+  margin-bottom: -2px;
+}
+
+.showing-count-text {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  opacity: 0.85;
+  line-height: 1.2;
+}
+
+.sort-info-row.has-include-past {
+  padding-top: 3px;
+  padding-bottom: 4px;
+}
+
+.include-past-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+
+.include-past-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.include-past-track {
+  width: 30px;
+  height: 17px;
+  border-radius: 999px;
+  background-color: var(--brand-outline);
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  box-sizing: border-box;
+  transition: background-color var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.include-past-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background-color: var(--bg-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transform: translateX(0);
+  transition: transform var(--transition-fast);
+}
+
+.include-past-toggle input:checked + .include-past-track {
+  background-color: var(--brand-primary);
+}
+
+.include-past-toggle input:checked + .include-past-track .include-past-thumb {
+  transform: translateX(13px);
+}
+
+.include-past-toggle input:focus-visible + .include-past-track {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.include-past-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  line-height: 1.2;
+}
+
+@media (max-width: 480px) {
+  .showing-count-row {
+    padding: 2px 0 0;
+  }
+  .showing-count-text {
+    font-size: 0.66rem;
+  }
+  .include-past-label {
+    font-size: 0.72rem;
+  }
+  .include-past-track {
+    width: 28px;
+    height: 16px;
+  }
+  .include-past-thumb {
+    width: 12px;
+    height: 12px;
+  }
+  .include-past-toggle input:checked + .include-past-track .include-past-thumb {
+    transform: translateX(12px);
+  }
 }
 
 /* Job Cards Layout */
@@ -403,10 +532,12 @@
   fill: currentColor;
 }
 
-.fab-hidden {
-  opacity: 0;
-  pointer-events: none;
-  transform: scale(0.8) translateY(10px);
+@media (max-width: 1024px) {
+  .fab-hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.8) translateY(10px);
+  }
 }
 
 .apps-floating-header {

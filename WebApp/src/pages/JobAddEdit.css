@@ -359,3 +359,29 @@
   color: var(--link-blue);
   opacity: 0.9;
 }
+
+/* Lock entire form while saving */
+.form-fieldset-lock {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: contents;
+}
+
+.form-grid.is-saving {
+  cursor: not-allowed;
+}
+
+.form-grid.is-saving .form-card {
+  opacity: 0.65;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity var(--transition-fast);
+}
+
+.form-header .job-card-action-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}

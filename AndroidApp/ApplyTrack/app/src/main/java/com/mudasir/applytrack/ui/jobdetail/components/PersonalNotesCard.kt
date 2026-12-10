@@ -1,8 +1,6 @@
 package com.mudasir.applytrack.ui.jobdetail
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -30,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,11 +37,9 @@ fun PersonalNotesCard(
     notes: String,
     modifier: Modifier = Modifier
 ) {
+    val hasNotes = notes.isNotBlank()
     var isExpanded by remember { mutableStateOf(false) }
     var isCollapsible by remember(notes) { mutableStateOf(notes.length > 250) }
-    val rotationState by animateFloatAsState(
-        targetValue = if (isExpanded) 180f else 0f, label = "arrowRotation"
-    )
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -57,8 +51,7 @@ fun PersonalNotesCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = isCollapsible) { isExpanded = !isExpanded }
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -77,13 +70,10 @@ fun PersonalNotesCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                if (isCollapsible) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Expand notes panel",
-                        modifier = Modifier
-                            .rotate(rotationState)
-                            .size(20.dp)
+                if (hasNotes) {
+                    CopyIconButton(
+                        textToCopy = notes,
+                        contentDescription = "Copy personal notes"
                     )
                 }
             }
@@ -92,7 +82,6 @@ fun PersonalNotesCard(
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                 Spacer(modifier = Modifier.height(12.dp))
 
-                val hasNotes = notes.isNotBlank()
                 if (hasNotes) {
                     SelectionContainer {
                         Text(
@@ -105,6 +94,13 @@ fun PersonalNotesCard(
                             onTextLayout = { textLayoutResult ->
                                 isCollapsible = textLayoutResult.lineCount > 5 || textLayoutResult.didOverflowHeight
                             }
+                        )
+                    }
+                    if (isCollapsible) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ShowMoreToggleButton(
+                            isExpanded = isExpanded,
+                            onClick = { isExpanded = !isExpanded }
                         )
                     }
                 } else {

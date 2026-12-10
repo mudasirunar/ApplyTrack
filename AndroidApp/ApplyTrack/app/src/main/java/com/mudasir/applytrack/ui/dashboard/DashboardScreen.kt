@@ -127,14 +127,14 @@ fun DashboardScreen(
                     analytics = analytics,
                     year = dashboardYear,
                     onYearChange = { viewModel.setDashboardYear(it) },
-                    onMonthClick = { month ->
+                    onMonthClick = { month, clickedYear ->
                         viewModel.statusFilter.value = "Date"
                         viewModel.updateDateFilter {
                             copy(
                                 basis = DateBasis.DATE_ADDED,
                                 mode = DateFilterMode.MONTH,
                                 month = month,
-                                year = dashboardYear
+                                year = clickedYear
                             )
                         }
                         viewModel.shouldScrollToFilter.value = true

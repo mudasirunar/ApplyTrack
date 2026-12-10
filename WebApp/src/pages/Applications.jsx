@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../utils/db';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useEscapeKey } from '../utils/keyboardShortcuts';
 import { 
   getFormattedStatusDate,
   getLocalDateString,
@@ -125,6 +126,7 @@ function DatePickerField({ value, onChange, min, max, placeholder = "dd/mm/yyyy"
 
 function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConfirm, onCancel }) {
   useBodyScrollLock(true);
+  useEscapeKey(onCancel, true);
 
   const modalContent = (
     <div className="modal-overlay" onClick={onCancel}>
@@ -163,6 +165,7 @@ function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConf
 
 function DateFilterModal({ isOpen, onClose, dateDraft, setDateDraft, onApply }) {
   useBodyScrollLock(isOpen);
+  useEscapeKey(onClose, isOpen);
 
   if (!isOpen || !dateDraft) return null;
 
@@ -386,13 +389,17 @@ export default function Applications({
   isSelectionMode,
   setIsSelectionMode,
   selectedIds,
-  setSelectedIds
+  setSelectedIds,
+  searchFocusTick = 0,
+  includePastStatus = false,
+  setIncludePastStatus
 }) {
   const [applications, setApplications] = useState(db.getApplications());
   const [analytics, setAnalytics] = useState(db.getAnalytics());
   const [isFabVisible, setIsFabVisible] = useState(true);
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const searchInputRef = useRef(null);
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
   const [dateDraft, setDateDraft] = useState(null);
   
@@ -413,6 +420,17 @@ export default function Applications({
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (!searchFocusTick) return;
+    const frameId = requestAnimationFrame(() => {
+      if (searchInputRef.current) {
+        searchInputRef.current.focus();
+        searchInputRef.current.select();
+      }
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [searchFocusTick]);
 
   const handleOpenDateModal = () => {
     setDateDraft({
@@ -464,8 +482,11 @@ export default function Applications({
     };
     window.addEventListener('applytrack_data_change', handleDataChange);
 
-    // Scroll listener to hide/show FAB
+    // Scroll listener to hide/show FAB (bottom-nav viewports <= 1024px only; desktop keeps FAB always visible)
     const handleScroll = () => {
+      if (window.matchMedia && window.matchMedia('(min-width: 1025px)').matches) {
+        return;
+      }
       const currentScrollY = window.scrollY;
       if (currentScrollY > lastScrollY.current && currentScrollY > 60) {
         setIsFabVisible(false);
@@ -519,7 +540,12 @@ export default function Applications({
 
     // 2. Status Filter Chip
     if (['Applied', 'Saved', 'Interview', 'Offer', 'Rejected'].includes(filters.statusFilter)) {
-      list = list.filter(a => a.status === filters.statusFilter);
+      list = list.filter(a =>
+        a.status === filters.statusFilter ||
+        (includePastStatus &&
+          Array.isArray(a.statusHistory) &&
+          a.statusHistory.some(entry => entry?.status === filters.statusFilter))
+      );
     } else if (filters.statusFilter === 'Response') {
       list = list.filter(a => ['Interview', 'Offer', 'Rejected'].includes(a.status));
     }
@@ -955,19 +981,31 @@ export default function Applications({
           <div className="search-bar-container">
             <SearchIcon className="search-icon" />
             <input 
+              ref={searchInputRef}
               type="text" 
               placeholder="Search..." 
               value={filters.searchQuery}
               onChange={(e) => setFilters(prev => ({ ...prev, searchQuery: e.target.value }))}
               onFocus={() => setIsSearchFocused(true)}
               onBlur={() => setIsSearchFocused(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.currentTarget.blur();
+                }
+              }}
               className="search-input"
             />
+            {!filters.searchQuery && !isSearchFocused && (
+              <kbd className="search-shortcut-hint" aria-hidden="true" title="Press / to search">/</kbd>
+            )}
             {filters.searchQuery && (
               <button 
                 onClick={() => setFilters(prev => ({ ...prev, searchQuery: '' }))} 
                 className="job-card-action-btn"
                 style={{ padding: '4px' }}
+                aria-label="Clear search"
               >
                 <CloseIcon style={{ width: '18px', height: '18px' }} />
               </button>
@@ -1069,10 +1107,31 @@ export default function Applications({
           />
           
           {/* SORTING INFO ROW */}
-          <div className="sort-info-row">
-            <span className="sort-info-text">
-              Showing {filteredApps.length} of {applications.length}
-            </span>
+          {['Applied', 'Saved', 'Interview', 'Offer', 'Rejected'].includes(filters.statusFilter) && (
+            <div className="showing-count-row">
+              <span className="showing-count-text">
+                Showing {filteredApps.length} of {applications.length}
+              </span>
+            </div>
+          )}
+          <div className={`sort-info-row${['Applied', 'Saved', 'Interview', 'Offer', 'Rejected'].includes(filters.statusFilter) ? ' has-include-past' : ''}`}>
+            {['Applied', 'Saved', 'Interview', 'Offer', 'Rejected'].includes(filters.statusFilter) ? (
+              <label className="include-past-toggle">
+                <input
+                  type="checkbox"
+                  checked={includePastStatus}
+                  onChange={(e) => setIncludePastStatus && setIncludePastStatus(e.target.checked)}
+                />
+                <span className="include-past-track" aria-hidden="true">
+                  <span className="include-past-thumb" />
+                </span>
+                <span className="include-past-label">Include past</span>
+              </label>
+            ) : (
+              <span className="sort-info-text">
+                Showing {filteredApps.length} of {applications.length}
+              </span>
+            )}
             <div style={{ position: 'relative' }}>
               <button onClick={() => setShowSortMenu(!showSortMenu)} className="sort-trigger-btn">
                 <span>Sort: {SORT_OPTIONS[sortOption]}</span>

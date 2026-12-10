@@ -316,7 +316,7 @@ private fun ActivityCanvas(
 }
 
 @Composable
-private fun YearDropdown(
+internal fun YearDropdown(
     selected: Int?,
     years: List<Int>,
     enabled: Boolean = true,

@@ -43,7 +43,8 @@ fun AttachmentRow(
     attachment: ScreenAttachment?,
     onPickFile: () -> Unit,
     onRemove: () -> Unit,
-    onView: (() -> Unit)? = null
+    onView: (() -> Unit)? = null,
+    enabled: Boolean = true
 ) {
     Row(
         modifier = Modifier
@@ -91,6 +92,7 @@ fun AttachmentRow(
                 if (onView != null) {
                     Button(
                         onClick = onView,
+                        enabled = enabled,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -103,6 +105,7 @@ fun AttachmentRow(
                 }
                 IconButton(
                     onClick = onRemove,
+                    enabled = enabled,
                     modifier = Modifier.testTag("remove_${label.replace(" ", "_").lowercase()}")
                 ) {
                     Icon(
@@ -115,6 +118,7 @@ fun AttachmentRow(
         } else {
             Button(
                 onClick = onPickFile,
+                enabled = enabled,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer

@@ -306,3 +306,82 @@
 .screenshot-thumbnail-hover:active {
   transform: scale(0.95);
 }
+
+/* Icon-only Copy Button with subtle cross-fade & scale transition */
+.copy-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background-color: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.copy-icon-btn:hover {
+  background-color: rgba(128, 128, 128, 0.12);
+  color: var(--brand-primary);
+}
+
+.copy-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.copy-icon-btn.copied {
+  background-color: rgba(76, 175, 80, 0.14);
+  color: #4CAF50;
+}
+
+.copy-icon-btn.copied:hover {
+  background-color: rgba(76, 175, 80, 0.18);
+  color: #4CAF50;
+}
+
+.copy-icon-stack {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.copy-icon-layer {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.copy-icon-layer svg {
+  width: 18px;
+  height: 18px;
+}
+
+.copy-icon-layer.copy-default {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.copy-icon-layer.copy-check {
+  opacity: 0;
+  transform: scale(0.72);
+}
+
+.copy-icon-btn.copied .copy-icon-layer.copy-default {
+  opacity: 0;
+  transform: scale(0.72);
+}
+
+.copy-icon-btn.copied .copy-icon-layer.copy-check {
+  opacity: 1;
+  transform: scale(1);
+}

@@ -16,8 +16,8 @@ android {
     applicationId = "com.mudasir.applytrack"
     minSdk = 24
     targetSdk = 36
-    versionCode = 11
-    versionName = "3.4.0"
+    versionCode = 12
+    versionName = "3.4.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -107,6 +107,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
+  testImplementation("org.json:json:20240303")
   testImplementation("org.mockito:mockito-core:5.11.0")
   testImplementation("org.mockito.kotlin:mockito-kotlin:5.2.1")
   androidTestImplementation(platform(libs.androidx.compose.bom))
