@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../utils/db';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useEscapeKey } from '../utils/keyboardShortcuts';
 import { LogoutIcon, AppIcon, AndroidIcon } from '../components/Icons';
 import UserAvatar from '../components/UserAvatar';
 import packageJson from '../../package.json';
@@ -16,6 +17,7 @@ const DialogOutcome = {
 
 function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConfirm, onCancel, isLoading = false, loadingText = '' }) {
   useBodyScrollLock(true);
+  useEscapeKey(onCancel, !isLoading);
 
   const modalContent = (
     <div className="modal-overlay" onClick={isLoading ? undefined : onCancel}>
@@ -60,6 +62,7 @@ function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConf
 
 function ConflictDialog({ importConflictsCount, onOverwriteClick, onKeepClick, onDismiss }) {
   useBodyScrollLock(true);
+  useEscapeKey(onDismiss, true);
 
   const modalContent = (
     <div className="modal-overlay" onClick={onDismiss}>
@@ -89,6 +92,7 @@ function ConflictDialog({ importConflictsCount, onOverwriteClick, onKeepClick, o
 
 function BackupProgressDialog({ dialogTitle, dialogMessage, isWorking, dialogOutcome, onDismiss }) {
   useBodyScrollLock(true);
+  useEscapeKey(onDismiss, !isWorking);
 
   const modalContent = (
     <div className="modal-overlay" onClick={() => { if (!isWorking) onDismiss(); }}>

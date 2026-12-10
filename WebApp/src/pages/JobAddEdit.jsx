@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { db } from '../utils/db';
 import { extractJobFromUrl, formatExtractedFieldsSummary } from '../utils/jobExtractorClient';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useEscapeKey, isPrimaryModifier, hasOpenModalOverlay } from '../utils/keyboardShortcuts';
 import { 
   getLocalDateString, 
   parseLocalDateStringToTimestamp, 
@@ -17,6 +18,7 @@ import './JobAddEdit.css';
 
 function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConfirm, onCancel, hideCancel = false }) {
   useBodyScrollLock(true);
+  useEscapeKey(onCancel, !hideCancel);
 
   return (
     <div className="modal-overlay" onClick={hideCancel ? undefined : onCancel}>
@@ -157,6 +159,22 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
   const hasLoadedOnce = React.useRef(!!initialApp);
 
   const [isSaving, setIsSaving] = useState(false);
+
+  // Cmd/Ctrl + S submits the job form cleanly without opening the browser Save Page dialog
+  useEffect(() => {
+    const handleSaveShortcut = (event) => {
+      if (isPrimaryModifier(event) && event.key.toLowerCase() === 's') {
+        if (isSaving || hasOpenModalOverlay()) return;
+        event.preventDefault();
+        const form = document.getElementById('job-add-edit-form');
+        if (form && typeof form.requestSubmit === 'function') {
+          form.requestSubmit();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleSaveShortcut);
+    return () => window.removeEventListener('keydown', handleSaveShortcut);
+  }, [isSaving]);
   const [quickFillUrl, setQuickFillUrl] = useState(() => initialApp?.url || '');
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractFeedback, setExtractFeedback] = useState(null);

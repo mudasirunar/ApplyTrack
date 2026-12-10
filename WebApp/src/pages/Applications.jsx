@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../utils/db';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useEscapeKey } from '../utils/keyboardShortcuts';
 import { 
   getFormattedStatusDate,
   getLocalDateString,
@@ -125,6 +126,7 @@ function DatePickerField({ value, onChange, min, max, placeholder = "dd/mm/yyyy"
 
 function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConfirm, onCancel }) {
   useBodyScrollLock(true);
+  useEscapeKey(onCancel, true);
 
   const modalContent = (
     <div className="modal-overlay" onClick={onCancel}>
@@ -163,6 +165,7 @@ function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConf
 
 function DateFilterModal({ isOpen, onClose, dateDraft, setDateDraft, onApply }) {
   useBodyScrollLock(isOpen);
+  useEscapeKey(onClose, isOpen);
 
   if (!isOpen || !dateDraft) return null;
 
@@ -386,13 +389,15 @@ export default function Applications({
   isSelectionMode,
   setIsSelectionMode,
   selectedIds,
-  setSelectedIds
+  setSelectedIds,
+  searchFocusTick = 0
 }) {
   const [applications, setApplications] = useState(db.getApplications());
   const [analytics, setAnalytics] = useState(db.getAnalytics());
   const [isFabVisible, setIsFabVisible] = useState(true);
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const searchInputRef = useRef(null);
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
   const [dateDraft, setDateDraft] = useState(null);
   
@@ -413,6 +418,17 @@ export default function Applications({
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (!searchFocusTick) return;
+    const frameId = requestAnimationFrame(() => {
+      if (searchInputRef.current) {
+        searchInputRef.current.focus();
+        searchInputRef.current.select();
+      }
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [searchFocusTick]);
 
   const handleOpenDateModal = () => {
     setDateDraft({
@@ -955,19 +971,31 @@ export default function Applications({
           <div className="search-bar-container">
             <SearchIcon className="search-icon" />
             <input 
+              ref={searchInputRef}
               type="text" 
               placeholder="Search..." 
               value={filters.searchQuery}
               onChange={(e) => setFilters(prev => ({ ...prev, searchQuery: e.target.value }))}
               onFocus={() => setIsSearchFocused(true)}
               onBlur={() => setIsSearchFocused(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.currentTarget.blur();
+                }
+              }}
               className="search-input"
             />
+            {!filters.searchQuery && !isSearchFocused && (
+              <kbd className="search-shortcut-hint" aria-hidden="true" title="Press / to search">/</kbd>
+            )}
             {filters.searchQuery && (
               <button 
                 onClick={() => setFilters(prev => ({ ...prev, searchQuery: '' }))} 
                 className="job-card-action-btn"
                 style={{ padding: '4px' }}
+                aria-label="Clear search"
               >
                 <CloseIcon style={{ width: '18px', height: '18px' }} />
               </button>

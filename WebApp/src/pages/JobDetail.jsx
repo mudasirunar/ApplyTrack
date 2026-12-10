@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../utils/db';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useEscapeKey } from '../utils/keyboardShortcuts';
 import { 
   ChevronIcon, 
   EditIcon,
@@ -18,6 +19,7 @@ import './JobDetail.css';
 
 function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConfirm, onCancel, hideCancel = false }) {
   useBodyScrollLock(true);
+  useEscapeKey(onCancel, !hideCancel);
 
   return (
     <div className="modal-overlay" onClick={hideCancel ? undefined : onCancel}>

@@ -4,6 +4,8 @@ import MainLayout from './components/MainLayout';
 import SyncToast from './components/SyncToast';
 import PWAPullToRefresh from './components/PWAPullToRefresh';
 import ErrorBoundary from './components/ErrorBoundary';
+import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
+import { isEditableTarget, hasDisallowedModifiers, isPrimaryModifier, hasOpenModalOverlay } from './utils/keyboardShortcuts';
 import { logEvent } from 'firebase/analytics';
 import { analytics } from './utils/firebase';
 import { Analytics } from '@vercel/analytics/react';
@@ -131,6 +133,8 @@ export default function App() {
   const [editSource, setEditSource] = useState('applications');
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [searchFocusTick, setSearchFocusTick] = useState(0);
   
   // Ref to bypass React state-batching delays in synchronous navigation clicks
   const selectedJobIdRef = useRef(initialJobId);
@@ -455,6 +459,106 @@ export default function App() {
   }, [activeTab]);
 
   const isMissingJob = (activeTab === 'job-detail' || activeTab === 'edit-job') && selectedJobId && !db.getApplicationById(selectedJobId);
+
+  const setActiveTabRef = useRef(setActiveTab);
+  setActiveTabRef.current = setActiveTab;
+
+  // Global keyboard shortcuts for authenticated app views
+  useEffect(() => {
+    const isAuthenticatedAppView =
+      Boolean(user) &&
+      !isMissingJob &&
+      activeTab !== 'landing' &&
+      activeTab !== 'login' &&
+      activeTab !== 'privacy' &&
+      activeTab !== 'not-found';
+
+    if (!isAuthenticatedAppView) return undefined;
+
+    const triggerSearchFocus = () => {
+      setIsSelectionMode(false);
+      setSelectedIds([]);
+      if (activeTab !== 'applications') {
+        setActiveTabRef.current('applications');
+      }
+      setSearchFocusTick((n) => n + 1);
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.defaultPrevented) return;
+      const key = event.key;
+      const lowerKey = key.toLowerCase();
+
+      // Cmd/Ctrl + K: jump to Applications & focus search (ignored if another modal is open)
+      if (isPrimaryModifier(event) && lowerKey === 'k') {
+        if (showShortcutsModal) {
+          event.preventDefault();
+          setShowShortcutsModal(false);
+          triggerSearchFocus();
+          return;
+        }
+        if (hasOpenModalOverlay()) return;
+        event.preventDefault();
+        triggerSearchFocus();
+        return;
+      }
+
+      // '?' toggles Keyboard Shortcuts help modal (ignore when typing or when another modal is open)
+      if (key === '?' && !isEditableTarget(event.target) && !hasDisallowedModifiers(event, { allowShift: true })) {
+        if (!showShortcutsModal && hasOpenModalOverlay()) return;
+        event.preventDefault();
+        setShowShortcutsModal((prev) => !prev);
+        return;
+      }
+
+      // Single-key shortcuts are suppressed when typing, when modifiers are held, or when any modal is open
+      if (showShortcutsModal || hasOpenModalOverlay() || isEditableTarget(event.target) || hasDisallowedModifiers(event)) {
+        return;
+      }
+
+      if (key === '/') {
+        event.preventDefault();
+        triggerSearchFocus();
+        return;
+      }
+
+      // Tab switching (1 = Dashboard, 2 = Applications, 3 = Settings); disabled on add/edit forms to avoid losing edits
+      const isEditingForm = activeTab === 'add-job' || activeTab === 'edit-job';
+      if (!isEditingForm) {
+        if (key === '1') {
+          event.preventDefault();
+          setActiveTabRef.current('dashboard');
+          return;
+        }
+        if (key === '2') {
+          event.preventDefault();
+          setActiveTabRef.current('applications');
+          return;
+        }
+        if (key === '3') {
+          event.preventDefault();
+          setActiveTabRef.current('settings');
+          return;
+        }
+      }
+
+      // 'N': New application from Dashboard or Applications
+      if (lowerKey === 'n' && (activeTab === 'dashboard' || activeTab === 'applications')) {
+        event.preventDefault();
+        setActiveTabRef.current('add-job');
+        return;
+      }
+
+      // 'E': Edit current application from Job Detail
+      if (lowerKey === 'e' && activeTab === 'job-detail' && selectedJobId) {
+        event.preventDefault();
+        setActiveTabRef.current('edit-job');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [user, isMissingJob, activeTab, selectedJobId, showShortcutsModal]);
   const layoutTab = isMissingJob
     ? 'not-found'
     : (user ? activeTab : (activeTab === 'landing' || activeTab === 'privacy' || activeTab === 'not-found' ? activeTab : 'login'));
@@ -522,6 +626,7 @@ export default function App() {
                   setIsSelectionMode={setIsSelectionMode}
                   selectedIds={selectedIds}
                   setSelectedIds={setSelectedIds}
+                  searchFocusTick={searchFocusTick}
                 />
               );
             case 'job-detail':
@@ -590,6 +695,7 @@ export default function App() {
           </ErrorBoundary>
         </div>
       </MainLayout>
+      <KeyboardShortcutsModal isOpen={showShortcutsModal} onClose={() => setShowShortcutsModal(false)} />
       <Analytics />
     </>
   );
