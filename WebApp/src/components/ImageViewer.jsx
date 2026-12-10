@@ -3,6 +3,14 @@ import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { CloseIcon, ChevronIcon, DownloadIcon, ExternalLinkIcon, ZoomInIcon, ZoomOutIcon } from './Icons';
 import './ViewerModal.css';
 
+function ReloadIcon({ style }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" style={style} aria-hidden="true">
+      <path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
+    </svg>
+  );
+}
+
 function dataUrlToBlob(dataUrl) {
   try {
     const parts = dataUrl.split(',');
@@ -24,6 +32,8 @@ function dataUrlToBlob(dataUrl) {
 export default function ImageViewer({ files, initialIndex, onClose }) {
   const [activeIndex, setActiveIndex] = useState(initialIndex || 0);
   const [imageLoading, setImageLoading] = useState(true);
+  const [imageError, setImageError] = useState(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
   const touchStartX = useRef(null);
 
@@ -42,11 +52,12 @@ export default function ImageViewer({ files, initialIndex, onClose }) {
     };
   }, [file]);
 
-  // Whenever the active index changes, reset loading state to true and unzoom
+  // Whenever the active index or reload tick changes, reset loading/error state and unzoom
   useEffect(() => {
     setImageLoading(true);
+    setImageError(null);
     setIsZoomed(false);
-  }, [activeIndex]);
+  }, [activeIndex, reloadTick]);
 
   // Predictive background preloading of adjacent images for zero-lag switching
   useEffect(() => {
@@ -80,6 +91,13 @@ export default function ImageViewer({ files, initialIndex, onClose }) {
 
   if (!file) return null;
 
+  const isReady = !imageLoading && !imageError;
+
+  const handleReload = (e) => {
+    if (e) e.stopPropagation();
+    setReloadTick((n) => n + 1);
+  };
+
   const handlePrev = (e) => {
     if (e) e.stopPropagation();
     setActiveIndex(prev => (prev === 0 ? files.length - 1 : prev - 1));
@@ -92,6 +110,7 @@ export default function ImageViewer({ files, initialIndex, onClose }) {
 
   const toggleZoom = (e) => {
     if (e) e.stopPropagation();
+    if (!isReady) return;
     setIsZoomed(prev => !prev);
   };
 
@@ -163,27 +182,31 @@ export default function ImageViewer({ files, initialIndex, onClose }) {
             {file.originalName || `Screenshot ${activeIndex + 1}`} ({activeIndex + 1}/{files.length})
           </span>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <button 
-              onClick={toggleZoom} 
-              className="job-card-action-btn" 
-              title={isZoomed ? "Zoom Out" : "Zoom In (Click image)"}
-            >
-              {isZoomed ? (
-                <ZoomOutIcon style={{ width: '18px', height: '18px' }} />
-              ) : (
-                <ZoomInIcon style={{ width: '18px', height: '18px' }} />
-              )}
-            </button>
-            <button 
-              onClick={handleOpenInNewTab} 
-              className="job-card-action-btn" 
-              title="Open in New Tab"
-            >
-              <ExternalLinkIcon style={{ width: '18px', height: '18px' }} />
-            </button>
-            <button onClick={handleDownload} className="job-card-action-btn" title="Download Image">
-              <DownloadIcon style={{ width: '18px', height: '18px' }} />
-            </button>
+            {isReady && (
+              <>
+                <button 
+                  onClick={toggleZoom} 
+                  className="job-card-action-btn" 
+                  title={isZoomed ? "Zoom Out" : "Zoom In (Click image)"}
+                >
+                  {isZoomed ? (
+                    <ZoomOutIcon style={{ width: '18px', height: '18px' }} />
+                  ) : (
+                    <ZoomInIcon style={{ width: '18px', height: '18px' }} />
+                  )}
+                </button>
+                <button 
+                  onClick={handleOpenInNewTab} 
+                  className="job-card-action-btn" 
+                  title="Open in New Tab"
+                >
+                  <ExternalLinkIcon style={{ width: '18px', height: '18px' }} />
+                </button>
+                <button onClick={handleDownload} className="job-card-action-btn" title="Download Image">
+                  <DownloadIcon style={{ width: '18px', height: '18px' }} />
+                </button>
+              </>
+            )}
             <button onClick={onClose} className="job-card-action-btn" title="Close (Esc)">
               <CloseIcon />
             </button>
@@ -200,7 +223,7 @@ export default function ImageViewer({ files, initialIndex, onClose }) {
             overflow: isZoomed ? 'auto' : 'hidden' 
           }}
         >
-          {imageLoading && (
+          {imageLoading && !imageError && (
             <div style={{
               position: 'absolute',
               display: 'flex',
@@ -220,21 +243,49 @@ export default function ImageViewer({ files, initialIndex, onClose }) {
             </button>
           )}
           
-          <img 
-            src={file.url || file.dataUrl} 
-            alt={file.originalName} 
-            className="viewer-image"
-            onClick={toggleZoom}
-            onLoad={() => setImageLoading(false)}
-            style={{ 
-              opacity: imageLoading ? 0 : 1, 
-              transition: 'opacity 0.2s ease-in-out, transform 0.25s ease-in-out',
-              transform: isZoomed ? 'scale(1.75)' : 'none',
-              cursor: isZoomed ? 'zoom-out' : 'zoom-in',
-              maxWidth: isZoomed ? 'none' : '100%',
-              maxHeight: isZoomed ? 'none' : '100%'
-            }}
-          />
+          {imageError ? (
+            <div className="viewer-fallback-text">
+              <p style={{ fontWeight: 600, maxWidth: '340px', margin: 0 }}>{imageError}</p>
+              <button
+                type="button"
+                onClick={handleReload}
+                className="btn-primary"
+                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+              >
+                <ReloadIcon style={{ width: '16px', height: '16px' }} />
+                Reload
+              </button>
+            </div>
+          ) : (
+            <img 
+              key={`${activeIndex}-${reloadTick}`}
+              src={file.url || file.dataUrl} 
+              alt={file.originalName} 
+              className="viewer-image"
+              onClick={toggleZoom}
+              onLoad={() => {
+                setImageLoading(false);
+                setImageError(null);
+              }}
+              onError={() => {
+                setImageLoading(false);
+                const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+                setImageError(
+                  isOffline
+                    ? "You're offline. Reconnect to the internet and reload this image."
+                    : "Unable to load image preview."
+                );
+              }}
+              style={{ 
+                opacity: imageLoading ? 0 : 1, 
+                transition: 'opacity 0.2s ease-in-out, transform 0.25s ease-in-out',
+                transform: isZoomed ? 'scale(1.75)' : 'none',
+                cursor: isZoomed ? 'zoom-out' : 'zoom-in',
+                maxWidth: isZoomed ? 'none' : '100%',
+                maxHeight: isZoomed ? 'none' : '100%'
+              }}
+            />
+          )}
           
           {files.length > 1 && !isZoomed && (
             <button className="viewer-nav-btn next" onClick={handleNext} title="Next image (→)">
