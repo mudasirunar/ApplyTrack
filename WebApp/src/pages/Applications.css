@@ -54,6 +54,32 @@
   opacity: 0.7;
 }
 
+.search-shortcut-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--brand-outline);
+  background-color: var(--bg-surface-variant);
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 768px) {
+  .search-shortcut-hint {
+    display: none;
+  }
+}
+
 /* Filter chips */
 .filter-chips-scroll {
   display: flex;
