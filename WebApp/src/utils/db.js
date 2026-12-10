@@ -1352,8 +1352,26 @@ export const db = {
     // End of current month (last day)
     const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
     
-    const applicationsThisWeek = apps.filter(a => a.createdAt >= startOfWeek.getTime() && a.createdAt <= endOfWeek.getTime() && a.status !== 'Saved').length;
-    const applicationsThisMonth = apps.filter(a => a.createdAt >= startOfMonth.getTime() && a.createdAt <= endOfMonth.getTime() && a.status !== 'Saved').length;
+    const getAppliedTimestamp = (a) => {
+      if (Array.isArray(a.statusHistory)) {
+        const firstApplied = a.statusHistory.find(
+          entry => entry && typeof entry.status === 'string' && entry.status.toLowerCase() === 'applied' && typeof entry.timestamp === 'number'
+        );
+        if (firstApplied) return firstApplied.timestamp;
+      }
+      return a.createdAt;
+    };
+
+    const applicationsThisWeek = apps.filter(a => {
+      if (a.status === 'Saved') return false;
+      const ts = getAppliedTimestamp(a);
+      return ts >= startOfWeek.getTime() && ts <= endOfWeek.getTime();
+    }).length;
+    const applicationsThisMonth = apps.filter(a => {
+      if (a.status === 'Saved') return false;
+      const ts = getAppliedTimestamp(a);
+      return ts >= startOfMonth.getTime() && ts <= endOfMonth.getTime();
+    }).length;
 
     const statusDistribution = [
       { name: 'Applied', count: applied, color: '#FFB300' },

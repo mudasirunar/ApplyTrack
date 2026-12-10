@@ -634,11 +634,28 @@ class JobViewModel(
             set(Calendar.MILLISECOND, 999)
         }.timeInMillis
 
-        val applicationsThisWeek = apps.count { 
-            it.createdAt >= startOfWeek && it.createdAt <= endOfWeek && !it.status.equals("Saved", ignoreCase = true) 
+        fun getAppliedTimestamp(app: JobApplication): Long {
+            return app.statusHistory
+                ?.firstOrNull { it.status.equals("Applied", ignoreCase = true) }
+                ?.timestamp
+                ?: app.createdAt
         }
-        val applicationsThisMonth = apps.count { 
-            it.createdAt >= startOfMonth && it.createdAt <= endOfMonth && !it.status.equals("Saved", ignoreCase = true) 
+
+        val applicationsThisWeek = apps.count { app ->
+            if (app.status.equals("Saved", ignoreCase = true)) {
+                false
+            } else {
+                val ts = getAppliedTimestamp(app)
+                ts in startOfWeek..endOfWeek
+            }
+        }
+        val applicationsThisMonth = apps.count { app ->
+            if (app.status.equals("Saved", ignoreCase = true)) {
+                false
+            } else {
+                val ts = getAppliedTimestamp(app)
+                ts in startOfMonth..endOfMonth
+            }
         }
 
         return DashboardAnalytics(
