@@ -281,11 +281,21 @@ export default function JobDetail({ jobId, setActiveTab, setSelectedJobId }) {
   };
 
   const getHrefUrl = (rawUrl) => {
-    if (!rawUrl) return '';
-    if (!/^https?:\/\//i.test(rawUrl)) {
-      return `https://${rawUrl}`;
+    const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+    if (!trimmed) return undefined;
+    if (/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+      return undefined;
     }
-    return rawUrl;
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return undefined;
+      }
+      return parsed.href;
+    } catch {
+      return undefined;
+    }
   };
 
   const formatMetadataDate = (timestamp) => {
@@ -464,13 +474,19 @@ export default function JobDetail({ jobId, setActiveTab, setSelectedJobId }) {
           <div style={{ borderBottom: '1px solid var(--brand-outline)', width: '100%', marginBottom: '12px' }}></div>
           
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <InfoRow label="Platform" value={app.platform || "Unrecorded (Direct)"} />
-            <InfoRow 
-              label="URL" 
-              value={app.url ? app.url : "Not specified"} 
-              isLink={!!app.url} 
-              href={app.url ? getHrefUrl(app.url) : undefined} 
-            />
+            <InfoRow label="Platform" value={app.platform?.trim() || "Other"} />
+            {(() => {
+              const trimmedUrl = app.url?.trim() || '';
+              const safeHref = getHrefUrl(trimmedUrl);
+              return (
+                <InfoRow
+                  label="URL"
+                  value={trimmedUrl || "Not specified"}
+                  isLink={Boolean(safeHref)}
+                  href={safeHref}
+                />
+              );
+            })()}
             {app.email && (
               <InfoRow 
                 label="Contact Email" 

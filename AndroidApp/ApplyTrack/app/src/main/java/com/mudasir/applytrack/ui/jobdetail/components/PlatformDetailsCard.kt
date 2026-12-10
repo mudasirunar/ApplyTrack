@@ -2,6 +2,7 @@ package com.mudasir.applytrack.ui.jobdetail
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,7 +50,7 @@ fun PlatformDetailsCard(
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
-            InfoRow(label = "Platform", value = job.platform ?: "Unrecorded (Direct)")
+            InfoRow(label = "Platform", value = job.platform?.takeIf { it.isNotBlank() } ?: "Other")
             
             Row(
                 modifier = Modifier
@@ -66,7 +67,7 @@ fun PlatformDetailsCard(
                 )
                 val hasUrl = !job.url.isNullOrBlank()
                 Text(
-                    text = if (hasUrl) job.url!! else "Not specified",
+                    text = if (hasUrl) job.url!!.trim() else "Not specified",
                     style = if (hasUrl) {
                         MaterialTheme.typography.bodyMedium.copy(
                             color = LinkBlue,
@@ -86,18 +87,26 @@ fun PlatformDetailsCard(
                         .then(
                             if (hasUrl) {
                                 Modifier.clickable {
-                                    try {
-                                        val rawUrl = job.url!!
-                                        val intentUrl = if (!rawUrl.startsWith("http://", ignoreCase = true) && 
-                                                           !rawUrl.startsWith("https://", ignoreCase = true)) {
-                                            "https://$rawUrl"
-                                        } else {
-                                            rawUrl
+                                    val rawUrl = job.url?.trim().orEmpty()
+                                    val hasScheme = Regex("^[a-zA-Z][a-zA-Z0-9+\\-.]*:").containsMatchIn(rawUrl)
+                                    val isHttpScheme = rawUrl.startsWith("http://", ignoreCase = true) ||
+                                        rawUrl.startsWith("https://", ignoreCase = true)
+                                    if (rawUrl.isBlank() || (hasScheme && !isHttpScheme)) {
+                                        Toast.makeText(context, "Unable to open URL", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        try {
+                                            val intentUrl = if (isHttpScheme) rawUrl else "https://$rawUrl"
+                                            val uri = Uri.parse(intentUrl)
+                                            val scheme = uri.scheme?.lowercase()
+                                            if ((scheme != "http" && scheme != "https") || uri.host.isNullOrBlank()) {
+                                                Toast.makeText(context, "Unable to open URL", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                val intent = Intent(Intent.ACTION_VIEW, uri)
+                                                context.startActivity(intent)
+                                            }
+                                        } catch (e: Exception) {
+                                            Toast.makeText(context, "Unable to open URL", Toast.LENGTH_SHORT).show()
                                         }
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(intentUrl))
-                                        context.startActivity(intent)
-                                    } catch (e: Exception) {
-                                        // no-op
                                     }
                                 }
                             } else {
@@ -137,11 +146,11 @@ fun PlatformDetailsCard(
                             .clickable {
                                 try {
                                     val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                        data = Uri.parse("mailto:${job.email!!}")
+                                        data = Uri.parse("mailto:${job.email!!.trim()}")
                                     }
                                     context.startActivity(intent)
                                 } catch (e: Exception) {
-                                    // no-op
+                                    Toast.makeText(context, "No email app available", Toast.LENGTH_SHORT).show()
                                 }
                             }
                     )
