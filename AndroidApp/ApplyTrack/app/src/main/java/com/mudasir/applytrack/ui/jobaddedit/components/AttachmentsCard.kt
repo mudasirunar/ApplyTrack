@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -58,6 +59,7 @@ fun AttachmentsCard(
     onViewCoverLetter: (() -> Unit)? = null,
     onViewAdditionalDoc: (() -> Unit)? = null,
     onViewScreenshot: ((Int) -> Unit)? = null,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -96,7 +98,8 @@ fun AttachmentsCard(
                 attachment = resumeState,
                 onPickFile = onPickResume,
                 onRemove = onRemoveResume,
-                onView = onViewResume
+                onView = onViewResume,
+                enabled = enabled
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -106,7 +109,8 @@ fun AttachmentsCard(
                 attachment = coverLetterState,
                 onPickFile = onPickCoverLetter,
                 onRemove = onRemoveCoverLetter,
-                onView = onViewCoverLetter
+                onView = onViewCoverLetter,
+                enabled = enabled
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -116,7 +120,8 @@ fun AttachmentsCard(
                 attachment = additionalDocumentState,
                 onPickFile = onPickAdditionalDoc,
                 onRemove = onRemoveAdditionalDoc,
-                onView = onViewAdditionalDoc
+                onView = onViewAdditionalDoc,
+                enabled = enabled
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -151,7 +156,7 @@ fun AttachmentsCard(
                                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                                 .then(
                                     if (onViewScreenshot != null) {
-                                        Modifier.clickable { onViewScreenshot(index) }
+                                        Modifier.clickable(enabled = enabled) { onViewScreenshot(index) }
                                     } else Modifier
                                 )
                         ) {
@@ -174,6 +179,7 @@ fun AttachmentsCard(
 
                             IconButton(
                                 onClick = { onRemoveScreenshot(index) },
+                                enabled = enabled,
                                 modifier = Modifier
                                     .size(24.dp)
                                     .align(Alignment.TopEnd)
@@ -195,8 +201,9 @@ fun AttachmentsCard(
                             modifier = Modifier
                                 .size(80.dp)
                                 .clip(RoundedCornerShape(8.dp))
+                                .alpha(if (enabled) 1f else 0.45f)
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                .clickable { onAddScreenshot() }
+                                .clickable(enabled = enabled) { onAddScreenshot() }
                                 .drawBehind {
                                     val strokeWidth = 1.5.dp.toPx()
                                     val dashLength = 3.dp.toPx()

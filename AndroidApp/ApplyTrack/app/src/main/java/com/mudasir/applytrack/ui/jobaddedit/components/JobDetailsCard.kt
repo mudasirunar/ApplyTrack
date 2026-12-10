@@ -25,6 +25,7 @@ fun JobDetailsCard(
     onRoleChange: (String) -> Unit,
     companyName: String,
     onCompanyNameChange: (String) -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -55,6 +56,7 @@ fun JobDetailsCard(
                     .fillMaxWidth()
                     .testTag("input_role"),
                 singleLine = true,
+                enabled = enabled,
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Next
                 ),
@@ -70,6 +72,7 @@ fun JobDetailsCard(
                     .fillMaxWidth()
                     .testTag("input_company_name"),
                 singleLine = true,
+                enabled = enabled,
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Next
                 ),

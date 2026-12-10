@@ -273,8 +273,9 @@ fun AddEditScreen(
                     onImportUrlChange = { importUrl = it },
                     isExtracting = isExtracting,
                     feedback = importFeedback,
+                    enabled = !isSaving,
                     onFetch = {
-                        if (isExtracting) return@UrlImportCard
+                        if (isExtracting || isSaving) return@UrlImportCard
                         focusManager.clearFocus()
                         isExtracting = true
                         importFeedback = null
@@ -357,14 +358,15 @@ fun AddEditScreen(
                     role = role,
                     onRoleChange = { role = it },
                     companyName = companyName,
-                    onCompanyNameChange = { companyName = it }
+                    onCompanyNameChange = { companyName = it },
+                    enabled = !isSaving
                 )
 
                 PlatformDateCard(
                     platform = platform,
                     onPlatformChange = { platform = it },
                     platformExpanded = platformExpanded,
-                    onPlatformExpandedChange = { platformExpanded = it },
+                    onPlatformExpandedChange = { if (!isSaving) platformExpanded = it },
                     customPlatformName = customPlatformName,
                     onCustomPlatformNameChange = { customPlatformName = it },
                     email = email,
@@ -374,17 +376,19 @@ fun AddEditScreen(
                     status = status,
                     onStatusChange = { status = it },
                     statusExpanded = statusExpanded,
-                    onStatusExpandedChange = { statusExpanded = it },
+                    onStatusExpandedChange = { if (!isSaving) statusExpanded = it },
                     formattedDateString = formattedDateString,
                     showDatePicker = showDatePicker,
-                    onDateClick = { showDatePicker = true }
+                    onDateClick = { if (!isSaving) showDatePicker = true },
+                    enabled = !isSaving
                 )
 
                 NotesDescriptionCard(
                     jobDescription = jobDescription,
                     onJobDescriptionChange = { jobDescription = it },
                     notes = notes,
-                    onNotesChange = { notes = it }
+                    onNotesChange = { notes = it },
+                    enabled = !isSaving
                 )
 
                 AttachmentsCard(
@@ -418,8 +422,9 @@ fun AddEditScreen(
                         screenshotsList = screenshotsList.toMutableList().apply { removeAt(index) }
                     },
                     onViewScreenshot = { index ->
-                        previewScreenshotIndex = index
-                    }
+                        if (!isSaving) previewScreenshotIndex = index
+                    },
+                    enabled = !isSaving
                 )
             }
 
@@ -427,6 +432,11 @@ fun AddEditScreen(
                 isSaving = isSaving,
                 jobId = jobId,
                 onSave = {
+                    if (isSaving) return@SaveButtonContainer
+                    focusManager.clearFocus()
+                    platformExpanded = false
+                    statusExpanded = false
+                    showDatePicker = false
                     isSaving = true
                     scope.launch {
                         try {

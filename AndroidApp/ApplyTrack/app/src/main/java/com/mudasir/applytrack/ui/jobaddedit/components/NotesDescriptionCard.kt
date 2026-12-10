@@ -24,6 +24,7 @@ fun NotesDescriptionCard(
     onJobDescriptionChange: (String) -> Unit,
     notes: String,
     onNotesChange: (String) -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -55,6 +56,7 @@ fun NotesDescriptionCard(
                     .heightIn(min = 120.dp)
                     .testTag("input_job_description"),
                 maxLines = 10,
+                enabled = enabled,
                 shape = RoundedCornerShape(8.dp)
             )
 
@@ -68,6 +70,7 @@ fun NotesDescriptionCard(
                     .heightIn(min = 120.dp)
                     .testTag("input_job_notes"),
                 maxLines = 10,
+                enabled = enabled,
                 shape = RoundedCornerShape(8.dp)
             )
         }
