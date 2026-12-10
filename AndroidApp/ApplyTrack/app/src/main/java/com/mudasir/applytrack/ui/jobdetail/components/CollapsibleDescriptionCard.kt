@@ -3,7 +3,6 @@ package com.mudasir.applytrack.ui.jobdetail
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -32,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -49,9 +46,7 @@ fun CollapsibleDescriptionCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val rotationState by animateFloatAsState(
-        targetValue = if (isExpanded) 180f else 0f, label = "arrowRotation"
-    )
+    val hasDescription = jobDescription.isNotBlank()
     var isCollapsible by remember(jobDescription) { mutableStateOf(jobDescription.length > 250) }
 
     Card(
@@ -66,8 +61,7 @@ fun CollapsibleDescriptionCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = isCollapsible) { onToggleExpand() }
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -86,13 +80,10 @@ fun CollapsibleDescriptionCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                if (isCollapsible) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Expand description panel",
-                        modifier = Modifier
-                            .rotate(rotationState)
-                            .testTag("expand_arrow")
+                if (hasDescription) {
+                    CopyIconButton(
+                        textToCopy = jobDescription,
+                        contentDescription = "Copy job description"
                     )
                 }
             }
@@ -106,8 +97,8 @@ fun CollapsibleDescriptionCard(
                 Spacer(modifier = Modifier.height(12.dp))
                 val isDescUrl = remember(jobDescription) {
                     val desc = jobDescription.trim()
-                    desc.startsWith("http://", ignoreCase = true) || 
-                    desc.startsWith("https://", ignoreCase = true)
+                    desc.startsWith("http://", ignoreCase = true) ||
+                        desc.startsWith("https://", ignoreCase = true)
                 }
                 if (isDescUrl) {
                     SelectionContainer {
@@ -129,7 +120,6 @@ fun CollapsibleDescriptionCard(
                         )
                     }
                 } else {
-                    val hasDescription = jobDescription.isNotBlank()
                     if (hasDescription) {
                         SelectionContainer {
                             Text(
@@ -142,6 +132,14 @@ fun CollapsibleDescriptionCard(
                                 onTextLayout = { textLayoutResult ->
                                     isCollapsible = textLayoutResult.lineCount > 5 || textLayoutResult.didOverflowHeight
                                 }
+                            )
+                        }
+                        if (isCollapsible) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            ShowMoreToggleButton(
+                                isExpanded = isExpanded,
+                                onClick = onToggleExpand,
+                                modifier = Modifier.testTag("expand_arrow")
                             )
                         }
                     } else {
