@@ -259,6 +259,10 @@
   .dashboard-grid-2 {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  .dashboard-grid-2.dashboard-bottom-grid {
+    align-items: start;
+  }
 }
 
 .donut-chart-container {
@@ -836,4 +840,67 @@
   color: var(--text-secondary);
   opacity: 0.6;
   vertical-align: middle;
+}
+
+/* Collapsible Resume Effectiveness card on 2-column desktop/tablet viewports */
+.resume-table-clip {
+  position: relative;
+  overflow: hidden;
+  transition: max-height 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.resume-table-clip::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44px;
+  background: linear-gradient(to bottom, transparent, var(--bg-surface));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+.resume-table-clip.is-collapsed::after {
+  opacity: 1;
+}
+
+.resume-expand-footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 10px;
+  margin-top: 4px;
+  border-top: 1px solid var(--brand-outline);
+}
+
+.resume-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--border-radius-full, 999px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--brand-primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.resume-expand-btn:hover {
+  background-color: var(--bg-surface-variant);
+  border-color: var(--brand-outline);
+}
+
+.resume-expand-chevron {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.resume-expand-chevron.is-expanded {
+  transform: rotate(180deg);
 }

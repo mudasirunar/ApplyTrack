@@ -192,6 +192,35 @@ export default function Dashboard({ setActiveTab, setFilters }) {
   const [activityDates, setActivityDates] = useState(() => getActivityDates(db.getApplications()));
   const scrollRef = useRef(null);
   const legendScrollRef = useRef(null);
+  const platformsCardRef = useRef(null);
+  const resumeCardRef = useRef(null);
+  const resumeHeaderRef = useRef(null);
+  const resumeTableWrapRef = useRef(null);
+
+  // Two-column desktop/tablet detection (matches @media (min-width: 768px) in Dashboard.css)
+  const [isTwoColLayout, setIsTwoColLayout] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : false
+  );
+  const [isResumesExpanded, setIsResumesExpanded] = useState(false);
+  const [resumeHeights, setResumeHeights] = useState({
+    canCollapse: false,
+    collapsedHeight: null,
+    fullHeight: null
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const handleChange = (e) => {
+      setIsTwoColLayout(e.matches);
+      if (!e.matches) {
+        setIsResumesExpanded(false);
+      }
+    };
+    setIsTwoColLayout(mq.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
 
   // Monthly Chart Drag Scrolling
   const [isDragging, setIsDragging] = useState(false);
@@ -405,6 +434,94 @@ export default function Dashboard({ setActiveTab, setFilters }) {
       }));
   const maxApplicationsInMonth = Math.max(...monthlyBars.map((item) => item.count), 1);
   const isMonthlyActivityEmpty = !monthlyBars.some((item) => item.count > 0);
+
+  // Measure Platforms card vs Resume table height on 2-column screens so Resume matches Platforms when collapsed
+  useEffect(() => {
+    if (!isTwoColLayout || analytics.resumeStats.length === 0 || analytics.platforms.length === 0) {
+      setResumeHeights({ canCollapse: false, collapsedHeight: null, fullHeight: null });
+      return undefined;
+    }
+
+    const measure = () => {
+      const platEl = platformsCardRef.current;
+      const resumeCardEl = resumeCardRef.current;
+      const headerEl = resumeHeaderRef.current;
+      const tableWrapEl = resumeTableWrapRef.current;
+      if (!platEl || !resumeCardEl || !headerEl || !tableWrapEl) return;
+
+      const platHeight = platEl.offsetHeight;
+      const cardStyle = window.getComputedStyle(resumeCardEl);
+      const headerStyle = window.getComputedStyle(headerEl);
+      const padV = (parseFloat(cardStyle.paddingTop) || 0) + (parseFloat(cardStyle.paddingBottom) || 0);
+      const borderV = (parseFloat(cardStyle.borderTopWidth) || 0) + (parseFloat(cardStyle.borderBottomWidth) || 0);
+      const headerH = headerEl.offsetHeight + (parseFloat(headerStyle.marginBottom) || 0);
+      const chromeWithoutToggle = padV + borderV + headerH;
+      const toggleBarHeight = 44; // height + spacing of the View more/less button bar
+      const fullHeight = tableWrapEl.scrollHeight;
+      const availableWithoutToggle = Math.floor(platHeight - chromeWithoutToggle);
+
+      if (fullHeight > availableWithoutToggle + 8) {
+        const collapsedHeight = Math.max(120, Math.floor(platHeight - chromeWithoutToggle - toggleBarHeight));
+        setResumeHeights({ canCollapse: true, collapsedHeight, fullHeight });
+      } else {
+        setResumeHeights({ canCollapse: false, collapsedHeight: null, fullHeight });
+      }
+    };
+
+    const rafId = requestAnimationFrame(measure);
+    let observer;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure);
+      if (platformsCardRef.current) observer.observe(platformsCardRef.current);
+      if (resumeTableWrapRef.current) observer.observe(resumeTableWrapRef.current);
+    }
+    window.addEventListener('resize', measure);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (observer) observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [isTwoColLayout, analytics.platforms.length, analytics.resumeStats.length]);
+
+  const handleToggleResumes = () => {
+    const nextExpanded = !isResumesExpanded;
+    setIsResumesExpanded(nextExpanded);
+
+    if (typeof window === 'undefined' || !resumeCardRef.current) return;
+
+    if (nextExpanded) {
+      // Gently scroll down as card expands, while guaranteeing the card's top stays visible in the viewport
+      setTimeout(() => {
+        const cardEl = resumeCardRef.current;
+        if (!cardEl) return;
+        const rect = cardEl.getBoundingClientRect();
+        const extraHeight = Math.max(0, (resumeHeights.fullHeight || 0) - (resumeHeights.collapsedHeight || 0));
+        const projectedBottom = rect.bottom + extraHeight;
+        const viewportH = window.innerHeight;
+        const topSafeMargin = 24;
+
+        if (projectedBottom > viewportH - 16) {
+          const neededScroll = projectedBottom - viewportH + 24;
+          const maxScrollKeepingTopVisible = Math.max(0, rect.top - topSafeMargin);
+          const scrollDelta = Math.min(neededScroll, maxScrollKeepingTopVisible);
+          if (scrollDelta > 8) {
+            window.scrollBy({ top: scrollDelta, behavior: 'smooth' });
+          }
+        }
+      }, 120);
+    } else {
+      // On collapse, if the card top was scrolled above the viewport, gently bring it back into view
+      setTimeout(() => {
+        const cardEl = resumeCardRef.current;
+        if (!cardEl) return;
+        const rect = cardEl.getBoundingClientRect();
+        if (rect.top < 24) {
+          window.scrollBy({ top: rect.top - 24, behavior: 'smooth' });
+        }
+      }, 100);
+    }
+  };
 
 
 
@@ -687,9 +804,12 @@ export default function Dashboard({ setActiveTab, setFilters }) {
       </div>
 
       {/* Double Column Section (Platform & Resume effectiveness) */}
-      <div className="dashboard-grid-2">
+      <div className="dashboard-grid-2 dashboard-bottom-grid">
         {/* Platform Breakdown */}
-        <div className={`card-base platform-breakdown-card${analytics.platforms.length === 0 ? ' empty' : ''}`}>
+        <div
+          ref={platformsCardRef}
+          className={`card-base platform-breakdown-card${analytics.platforms.length === 0 ? ' empty' : ''}`}
+        >
           <div className="chart-header">
             <h3 className="section-title" style={{ margin: 0 }}>Platforms</h3>
           </div>
@@ -723,8 +843,11 @@ export default function Dashboard({ setActiveTab, setFilters }) {
         </div>
 
         {/* Resume Effectiveness Section */}
-        <div className={`card-base resume-leaderboard-card${analytics.resumeStats.length === 0 ? ' empty' : ''}`}>
-          <div className="chart-header">
+        <div
+          ref={resumeCardRef}
+          className={`card-base resume-leaderboard-card${analytics.resumeStats.length === 0 ? ' empty' : ''}`}
+        >
+          <div className="chart-header" ref={resumeHeaderRef}>
             <h3 className="section-title" style={{ margin: 0 }}>Resume Effectiveness</h3>
           </div>
           {analytics.resumeStats.length === 0 ? (
@@ -732,7 +855,18 @@ export default function Dashboard({ setActiveTab, setFilters }) {
               No resumes attached yet. Attach a CV/resume to applications to track which works best.
             </div>
           ) : (
-            <div className="resume-table-wrapper">
+            <>
+              <div
+                className={`resume-table-clip${resumeHeights.canCollapse && !isResumesExpanded ? ' is-collapsed' : ''}`}
+                style={
+                  resumeHeights.canCollapse
+                    ? {
+                        maxHeight: `${isResumesExpanded ? resumeHeights.fullHeight : resumeHeights.collapsedHeight}px`
+                      }
+                    : undefined
+                }
+              >
+                <div className="resume-table-wrapper" ref={resumeTableWrapRef}>
               <table className="resume-table">
                 <thead>
                   <tr>
@@ -774,7 +908,33 @@ export default function Dashboard({ setActiveTab, setFilters }) {
                   })}
                 </tbody>
               </table>
-            </div>
+                </div>
+              </div>
+              {resumeHeights.canCollapse && (
+                <div className="resume-expand-footer">
+                  <button
+                    type="button"
+                    className="resume-expand-btn"
+                    onClick={handleToggleResumes}
+                    aria-expanded={isResumesExpanded}
+                  >
+                    <span>{isResumesExpanded ? 'View less' : 'View more'}</span>
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className={`resume-expand-chevron${isResumesExpanded ? ' is-expanded' : ''}`}
+                      aria-hidden="true"
+                    >
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
