@@ -146,46 +146,6 @@ fun AddEditScreen(
     // Date Picker show state
     var showDatePicker by remember { mutableStateOf(false) }
 
-    // Sync state when loading existing values
-    LaunchedEffect(selectedApp, jobId) {
-        if (jobId != null && !hasLoadedOnce) {
-            selectedApp?.let { app ->
-                if (app.id == jobId) {
-                    hasLoadedOnce = true
-                    companyName = app.companyName ?: ""
-                    role = app.role ?: ""
-                    val rawPlatform = app.platform ?: "LinkedIn"
-                    
-                    val standardPlatforms = listOf("LinkedIn", "Indeed", "Email", "Website", "Other")
-                    if (rawPlatform in standardPlatforms) {
-                        platform = rawPlatform
-                        customPlatformName = ""
-                    } else {
-                        platform = "Other"
-                        customPlatformName = rawPlatform
-                    }
-                    
-                    url = app.url ?: ""
-                    importUrl = app.url ?: ""
-                    email = app.email ?: ""
-                    status = app.status
-                    jobDescription = app.jobDescription ?: ""
-                    notes = app.notes ?: ""
-                    appliedDateEpoch = app.statusHistory?.lastOrNull()?.timestamp ?: app.createdAt
-
-                    val loadedResume = app.resume?.let { ScreenAttachment(attachment = it) }
-                    val loadedCoverLetter = app.coverLetter?.let { ScreenAttachment(attachment = it) }
-                    val loadedAdditionalDoc = app.additionalDocument?.let { ScreenAttachment(attachment = it) }
-                    val loadedScreenshots = app.screenshots?.map { ScreenAttachment(attachment = it) } ?: emptyList()
-                    resumeState = loadedResume
-                    coverLetterState = loadedCoverLetter
-                    additionalDocumentState = loadedAdditionalDoc
-                    screenshotsList = loadedScreenshots
-                }
-            }
-        }
-    }
-
     val sdf = remember { SimpleDateFormat("MM/dd/yyyy", Locale.getDefault()) }
     val formattedDateString = remember(appliedDateEpoch) { sdf.format(Date(appliedDateEpoch)) }
 
@@ -210,9 +170,73 @@ fun AddEditScreen(
         mutableStateOf(if (jobId == null) currentSnapshot else null)
     }
 
-    LaunchedEffect(hasLoadedOnce, jobId) {
-        if (jobId != null && hasLoadedOnce && initialSnapshot == null) {
-            initialSnapshot = currentSnapshot
+    // Sync state when loading existing values
+    LaunchedEffect(selectedApp, jobId) {
+        if (jobId != null && !hasLoadedOnce) {
+            selectedApp?.let { app ->
+                if (app.id == jobId) {
+                    hasLoadedOnce = true
+                    val loadedCompany = app.companyName ?: ""
+                    val loadedRole = app.role ?: ""
+                    val rawPlatform = app.platform ?: "LinkedIn"
+
+                    val standardPlatforms = listOf("LinkedIn", "Indeed", "Email", "Website", "Other")
+                    val loadedPlatform: String
+                    val loadedCustomPlatform: String
+                    if (rawPlatform in standardPlatforms) {
+                        loadedPlatform = rawPlatform
+                        loadedCustomPlatform = ""
+                    } else {
+                        loadedPlatform = "Other"
+                        loadedCustomPlatform = rawPlatform
+                    }
+
+                    val loadedUrl = app.url ?: ""
+                    val loadedEmail = app.email ?: ""
+                    val loadedStatus = app.status
+                    val loadedDesc = app.jobDescription ?: ""
+                    val loadedNotes = app.notes ?: ""
+                    val loadedEpoch = app.statusHistory?.lastOrNull()?.timestamp ?: app.createdAt
+
+                    val loadedResume = app.resume?.let { ScreenAttachment(attachment = it) }
+                    val loadedCoverLetter = app.coverLetter?.let { ScreenAttachment(attachment = it) }
+                    val loadedAdditionalDoc = app.additionalDocument?.let { ScreenAttachment(attachment = it) }
+                    val loadedScreenshots = app.screenshots?.map { ScreenAttachment(attachment = it) } ?: emptyList()
+
+                    companyName = loadedCompany
+                    role = loadedRole
+                    platform = loadedPlatform
+                    customPlatformName = loadedCustomPlatform
+                    url = loadedUrl
+                    importUrl = loadedUrl
+                    email = loadedEmail
+                    status = loadedStatus
+                    jobDescription = loadedDesc
+                    notes = loadedNotes
+                    appliedDateEpoch = loadedEpoch
+                    resumeState = loadedResume
+                    coverLetterState = loadedCoverLetter
+                    additionalDocumentState = loadedAdditionalDoc
+                    screenshotsList = loadedScreenshots
+
+                    initialSnapshot = AddEditFormSnapshot(
+                        role = loadedRole.trim(),
+                        companyName = loadedCompany.trim(),
+                        platform = loadedPlatform,
+                        customPlatformName = if (loadedPlatform == "Other") loadedCustomPlatform.trim() else "",
+                        email = if (loadedPlatform == "Email") loadedEmail.trim() else "",
+                        url = loadedUrl.trim(),
+                        status = loadedStatus,
+                        statusDate = sdf.format(Date(loadedEpoch)),
+                        jobDescription = loadedDesc.trim(),
+                        notes = loadedNotes.trim(),
+                        resumeKey = loadedResume.snapshotKey(),
+                        coverLetterKey = loadedCoverLetter.snapshotKey(),
+                        additionalDocKey = loadedAdditionalDoc.snapshotKey(),
+                        screenshotKeys = loadedScreenshots.map { it.snapshotKey() }
+                    )
+                }
+            }
         }
     }
 
