@@ -184,44 +184,6 @@ function getBarColor(count, maxCount) {
   }
 }
 
-// Custom Year Selector matching YearFilterInput.kt
-function YearSelector({ year, onChange }) {
-  const handlePrev = () => {
-    const current = parseInt(year, 10) || new Date().getFullYear();
-    onChange((current - 1).toString());
-  };
-
-  const handleNext = () => {
-    const current = parseInt(year, 10) || new Date().getFullYear();
-    onChange((current + 1).toString());
-  };
-
-  const handleInputChange = (e) => {
-    const val = e.target.value.replace(/\D/g, ''); // digits only
-    if (val.length <= 4) {
-      onChange(val);
-    }
-  };
-
-  return (
-    <div className="year-selector-container">
-      <button type="button" onClick={handlePrev} className="year-selector-btn" title="Previous Year">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6 1.41-1.41z" /></svg>
-      </button>
-      <input
-        type="text"
-        value={year}
-        onChange={handleInputChange}
-        className="year-selector-input"
-        maxLength="4"
-      />
-      <button type="button" onClick={handleNext} className="year-selector-btn" title="Next Year">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z" /></svg>
-      </button>
-    </div>
-  );
-}
-
 export default function Dashboard({ setActiveTab, setFilters }) {
   const [analytics, setAnalytics] = useState(db.getAnalytics());
   const [isSyncing, setIsSyncing] = useState(() => db.getSyncState() === 'SYNCING');
@@ -413,13 +375,36 @@ export default function Dashboard({ setActiveTab, setFilters }) {
     setActiveTab('applications');
   };
 
-  // Monthly Chart Math
-  const availableYears = Object.keys(analytics.monthlyActivity || {}).sort((a, b) => b - a);
-  const chartYear = selectedYear || availableYears[0] || new Date().getFullYear().toString();
+  // Monthly Chart Math (native dropdown matching ActivityGrid: Last year + qualifying years, defaulting to current year)
+  const currentYearStr = new Date().getFullYear().toString();
+  const monthlyActivityMap = analytics.monthlyActivity || {};
+  const qualifyingYears = Object.keys(monthlyActivityMap)
+    .filter((y) => Object.values(monthlyActivityMap[y] || {}).some((count) => count > 0));
+  const availableYears = [...new Set([currentYearStr, ...qualifyingYears])].sort((a, b) => Number(b) - Number(a));
+  const activeMonthlySelection =
+    selectedYear === 'last' || availableYears.includes(selectedYear) ? selectedYear : currentYearStr;
   const monthsList = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const monthlyDataForYear = analytics.monthlyActivity[chartYear] || {};
-  const maxApplicationsInMonth = Math.max(...monthsList.map(m => monthlyDataForYear[m] || 0), 1);
-  const isMonthlyActivityEmpty = !Object.values(monthlyDataForYear).some(count => count > 0);
+  const monthlyBars = activeMonthlySelection === 'last'
+    ? (() => {
+        const now = new Date();
+        const items = [];
+        for (let offset = 11; offset >= 0; offset -= 1) {
+          const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+          const y = d.getFullYear();
+          const m = monthsList[d.getMonth()];
+          const count = monthlyActivityMap[String(y)]?.[m] || 0;
+          items.push({ key: `${y}-${m}`, month: m, year: y, count });
+        }
+        return items;
+      })()
+    : monthsList.map((month) => ({
+        key: `${activeMonthlySelection}-${month}`,
+        month,
+        year: Number(activeMonthlySelection),
+        count: monthlyActivityMap[activeMonthlySelection]?.[month] || 0
+      }));
+  const maxApplicationsInMonth = Math.max(...monthlyBars.map((item) => item.count), 1);
+  const isMonthlyActivityEmpty = !monthlyBars.some((item) => item.count > 0);
 
 
 
@@ -623,12 +608,23 @@ export default function Dashboard({ setActiveTab, setFilters }) {
         <div className={`card-base monthly-activity-card${isMonthlyActivityEmpty ? ' empty' : ''}`}>
           <div className="chart-header">
             <h3 className="section-title" style={{ margin: 0 }}>Monthly Activity</h3>
-            <YearSelector year={chartYear} onChange={setSelectedYear} />
+            <select
+              className="ag-select"
+              value={activeMonthlySelection}
+              disabled={isSyncing && analytics.total === 0}
+              onChange={(e) => setSelectedYear(e.target.value)}
+              aria-label="Select year for monthly activity"
+            >
+              <option value="last">Last year</option>
+              {availableYears.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
           </div>
 
           {isMonthlyActivityEmpty ? (
             <div className="card-empty-text">
-              No application activity recorded in {chartYear}. Try adding or editing applications to see activity.
+              No application activity recorded in {activeMonthlySelection === 'last' ? 'the last year' : activeMonthlySelection}. Try adding or editing applications to see activity.
             </div>
           ) : (
             <>
@@ -649,14 +645,13 @@ export default function Dashboard({ setActiveTab, setFilters }) {
                 onMouseMove={handleMouseMove}
               >
                 <div className="activity-chart-inner">
-                  {monthsList.map((month) => {
-                    const count = monthlyDataForYear[month] || 0;
+                  {monthlyBars.map(({ key, month, year, count }) => {
                     const percentHeight = (count / maxApplicationsInMonth) * 100;
                     const barColor = getBarColor(count, maxApplicationsInMonth);
                     const barBackground = count > 0 ? `linear-gradient(to bottom, ${barColor}, ${barColor}80)` : 'transparent';
 
                     return (
-                      <div key={month} className="chart-bar-column">
+                      <div key={key} className="chart-bar-column">
                         <div className="chart-bar-container">
                           {count > 0 && (
                             <div
@@ -666,8 +661,8 @@ export default function Dashboard({ setActiveTab, setFilters }) {
                                 background: barBackground,
                                 border: `1px solid ${barColor}4d`
                               }}
-                              onClick={() => handleNavigateToApps('month', { month, year: Number(chartYear) })}
-                              title={`${count} ${count === 1 ? 'activity' : 'activities'}`}
+                              onClick={() => handleNavigateToApps('month', { month, year })}
+                              title={`${count} ${count === 1 ? 'activity' : 'activities'} (${month} ${year})`}
                             />
                           )}
                         </div>
