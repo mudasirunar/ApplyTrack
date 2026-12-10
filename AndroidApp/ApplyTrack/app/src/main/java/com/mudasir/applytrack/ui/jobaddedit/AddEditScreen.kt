@@ -17,6 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -62,6 +65,28 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
+
+private data class AddEditFormSnapshot(
+    val role: String,
+    val companyName: String,
+    val platform: String,
+    val customPlatformName: String,
+    val email: String,
+    val url: String,
+    val status: String,
+    val statusDate: String,
+    val jobDescription: String,
+    val notes: String,
+    val resumeKey: String,
+    val coverLetterKey: String,
+    val additionalDocKey: String,
+    val screenshotKeys: List<String>
+)
+
+private fun ScreenAttachment?.snapshotKey(): String {
+    if (this == null) return ""
+    return attachment?.fileName ?: uri?.toString() ?: ""
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,9 +137,7 @@ fun AddEditScreen(
     var isExtracting by remember { mutableStateOf(false) }
     var importFeedback by remember { mutableStateOf<UrlImportFeedback?>(null) }
 
-    BackHandler(enabled = isSaving) {
-        // Prevent system/gesture back navigation while saving
-    }
+    var showDiscardDialog by remember { mutableStateOf(false) }
 
     // Dropdown expanded states
     var platformExpanded by remember { mutableStateOf(false) }
@@ -150,10 +173,14 @@ fun AddEditScreen(
                     notes = app.notes ?: ""
                     appliedDateEpoch = app.statusHistory?.lastOrNull()?.timestamp ?: app.createdAt
 
-                    resumeState = app.resume?.let { ScreenAttachment(attachment = it) }
-                    coverLetterState = app.coverLetter?.let { ScreenAttachment(attachment = it) }
-                    additionalDocumentState = app.additionalDocument?.let { ScreenAttachment(attachment = it) }
-                    screenshotsList = app.screenshots?.map { ScreenAttachment(attachment = it) } ?: emptyList()
+                    val loadedResume = app.resume?.let { ScreenAttachment(attachment = it) }
+                    val loadedCoverLetter = app.coverLetter?.let { ScreenAttachment(attachment = it) }
+                    val loadedAdditionalDoc = app.additionalDocument?.let { ScreenAttachment(attachment = it) }
+                    val loadedScreenshots = app.screenshots?.map { ScreenAttachment(attachment = it) } ?: emptyList()
+                    resumeState = loadedResume
+                    coverLetterState = loadedCoverLetter
+                    additionalDocumentState = loadedAdditionalDoc
+                    screenshotsList = loadedScreenshots
                 }
             }
         }
@@ -161,6 +188,51 @@ fun AddEditScreen(
 
     val sdf = remember { SimpleDateFormat("MM/dd/yyyy", Locale.getDefault()) }
     val formattedDateString = remember(appliedDateEpoch) { sdf.format(Date(appliedDateEpoch)) }
+
+    val currentSnapshot = AddEditFormSnapshot(
+        role = role.trim(),
+        companyName = companyName.trim(),
+        platform = platform,
+        customPlatformName = if (platform == "Other") customPlatformName.trim() else "",
+        email = if (platform == "Email") email.trim() else "",
+        url = url.trim(),
+        status = status,
+        statusDate = formattedDateString,
+        jobDescription = jobDescription.trim(),
+        notes = notes.trim(),
+        resumeKey = resumeState.snapshotKey(),
+        coverLetterKey = coverLetterState.snapshotKey(),
+        additionalDocKey = additionalDocumentState.snapshotKey(),
+        screenshotKeys = screenshotsList.map { it.snapshotKey() }
+    )
+
+    var initialSnapshot by remember(jobId) {
+        mutableStateOf(if (jobId == null) currentSnapshot else null)
+    }
+
+    LaunchedEffect(hasLoadedOnce, jobId) {
+        if (jobId != null && hasLoadedOnce && initialSnapshot == null) {
+            initialSnapshot = currentSnapshot
+        }
+    }
+
+    val hasUnsavedChanges = !isSaving && initialSnapshot != null && currentSnapshot != initialSnapshot
+
+    val requestNavigateBack: () -> Unit = {
+        if (!isSaving) {
+            if (hasUnsavedChanges) {
+                showDiscardDialog = true
+            } else {
+                onNavigateBack()
+            }
+        }
+    }
+
+    BackHandler(enabled = isSaving || hasUnsavedChanges) {
+        if (!isSaving) {
+            showDiscardDialog = true
+        }
+    }
 
     val resumeLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -231,7 +303,7 @@ fun AddEditScreen(
                     },
                     navigationIcon = {
                         IconButton(
-                            onClick = onNavigateBack,
+                            onClick = requestNavigateBack,
                             enabled = !isSaving,
                             modifier = Modifier.testTag("back_button")
                         ) {
@@ -586,6 +658,39 @@ fun AddEditScreen(
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = {
+                Text(
+                    text = "Discard changes?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text("You have unsaved changes. Leave without saving?")
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text("Keep Editing")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        onNavigateBack()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Discard", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
     }
 
     if (showDatePicker) {
