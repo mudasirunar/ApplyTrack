@@ -158,6 +158,8 @@ export default function App() {
     </div>
   );
 
+  const [includePastStatus, setIncludePastStatus] = useState(false);
+
   const [filters, setFilters] = useState({
     searchQuery: '',
     statusFilter: 'All',
@@ -193,6 +195,7 @@ export default function App() {
 
   const resetUIState = () => {
     resetFilters();
+    setIncludePastStatus(false);
     setSelectedJobId(null);
     setEditSource('applications');
     setIsSelectionMode(false);
@@ -627,6 +630,8 @@ export default function App() {
                   selectedIds={selectedIds}
                   setSelectedIds={setSelectedIds}
                   searchFocusTick={searchFocusTick}
+                  includePastStatus={includePastStatus}
+                  setIncludePastStatus={setIncludePastStatus}
                 />
               );
             case 'job-detail':

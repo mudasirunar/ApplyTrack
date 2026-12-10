@@ -1321,10 +1321,15 @@ export const db = {
     const rejected = apps.filter(a => a.status === 'Rejected').length;
     const responses = interviews + offers + rejected;
 
+    const hasReachedInterview = (app) =>
+      app.status === 'Interview' ||
+      (Array.isArray(app.statusHistory) && app.statusHistory.some(entry => entry?.status === 'Interview'));
+    const everInterviewed = apps.filter(hasReachedInterview).length;
+
     const activeTotal = total - saved;
     const successRate = activeTotal > 0 ? Math.round((offers / activeTotal) * 100) : 0;
     const rejectionRate = activeTotal > 0 ? Math.round((rejected / activeTotal) * 100) : 0;
-    const interviewRate = activeTotal > 0 ? Math.round((interviews / activeTotal) * 100) : 0;
+    const interviewRate = activeTotal > 0 ? Math.round((everInterviewed / activeTotal) * 100) : 0;
     const responseRate = activeTotal > 0 ? Math.round(((interviews + offers + rejected) / activeTotal) * 100) : 0;
 
     const now = new Date();
@@ -1347,8 +1352,26 @@ export const db = {
     // End of current month (last day)
     const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
     
-    const applicationsThisWeek = apps.filter(a => a.createdAt >= startOfWeek.getTime() && a.createdAt <= endOfWeek.getTime() && a.status !== 'Saved').length;
-    const applicationsThisMonth = apps.filter(a => a.createdAt >= startOfMonth.getTime() && a.createdAt <= endOfMonth.getTime() && a.status !== 'Saved').length;
+    const getAppliedTimestamp = (a) => {
+      if (Array.isArray(a.statusHistory)) {
+        const firstApplied = a.statusHistory.find(
+          entry => entry && typeof entry.status === 'string' && entry.status.toLowerCase() === 'applied' && typeof entry.timestamp === 'number'
+        );
+        if (firstApplied) return firstApplied.timestamp;
+      }
+      return a.createdAt;
+    };
+
+    const applicationsThisWeek = apps.filter(a => {
+      if (a.status === 'Saved') return false;
+      const ts = getAppliedTimestamp(a);
+      return ts >= startOfWeek.getTime() && ts <= endOfWeek.getTime();
+    }).length;
+    const applicationsThisMonth = apps.filter(a => {
+      if (a.status === 'Saved') return false;
+      const ts = getAppliedTimestamp(a);
+      return ts >= startOfMonth.getTime() && ts <= endOfMonth.getTime();
+    }).length;
 
     const statusDistribution = [
       { name: 'Applied', count: applied, color: '#FFB300' },
@@ -1384,9 +1407,10 @@ export const db = {
         };
       }
       resumeMap[resName].totalUsed += 1;
-      if (a.status === 'Interview') {
+      if (hasReachedInterview(a)) {
         resumeMap[resName].interviewCount += 1;
-      } else if (a.status === 'Offer') {
+      }
+      if (a.status === 'Offer') {
         resumeMap[resName].offerCount += 1;
       } else if (a.status === 'Rejected') {
         resumeMap[resName].rejectedCount += 1;

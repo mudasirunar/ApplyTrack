@@ -10,7 +10,9 @@ import {
   WorkIcon,
   InfoIcon,
   NotesIcon,
-  FileIcon
+  FileIcon,
+  CopyIcon,
+  CheckIcon
 } from '../components/Icons';
 import ImageViewer from '../components/ImageViewer';
 import PDFViewer from '../components/PDFViewer';
@@ -53,6 +55,60 @@ function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConf
         </div>
       </div>
     </div>
+  );
+}
+
+function CopyIconButton({ text, ariaLabel }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = React.useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const handleCopy = async () => {
+    if (!text) return;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard blocked by browser permissions
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      className={`copy-icon-btn${copied ? ' copied' : ''}`}
+      aria-label={ariaLabel}
+      title={ariaLabel}
+    >
+      <span className="copy-icon-stack" aria-hidden="true">
+        <span className="copy-icon-layer copy-default">
+          <CopyIcon />
+        </span>
+        <span className="copy-icon-layer copy-check">
+          <CheckIcon />
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -281,11 +337,21 @@ export default function JobDetail({ jobId, setActiveTab, setSelectedJobId }) {
   };
 
   const getHrefUrl = (rawUrl) => {
-    if (!rawUrl) return '';
-    if (!/^https?:\/\//i.test(rawUrl)) {
-      return `https://${rawUrl}`;
+    const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+    if (!trimmed) return undefined;
+    if (/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+      return undefined;
     }
-    return rawUrl;
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return undefined;
+      }
+      return parsed.href;
+    } catch {
+      return undefined;
+    }
   };
 
   const formatMetadataDate = (timestamp) => {
@@ -390,6 +456,9 @@ export default function JobDetail({ jobId, setActiveTab, setSelectedJobId }) {
               <InfoIcon style={{ width: '20px', height: '20px', color: 'var(--brand-primary)' }} />
               <span>Job Description</span>
             </h3>
+            {app.jobDescription && app.jobDescription.trim() && (
+              <CopyIconButton text={app.jobDescription} ariaLabel="Copy job description" />
+            )}
           </div>
           <div style={{ borderBottom: '1px solid var(--brand-outline)', width: '100%', marginBottom: '12px' }}></div>
           <div 
@@ -430,6 +499,9 @@ export default function JobDetail({ jobId, setActiveTab, setSelectedJobId }) {
               <NotesIcon style={{ width: '20px', height: '20px', color: 'var(--brand-primary)' }} />
               <span>Personal Notes</span>
             </h3>
+            {app.notes && app.notes.trim() && (
+              <CopyIconButton text={app.notes} ariaLabel="Copy personal notes" />
+            )}
           </div>
           <div style={{ borderBottom: '1px solid var(--brand-outline)', width: '100%', marginBottom: '12px' }}></div>
 
@@ -464,13 +536,19 @@ export default function JobDetail({ jobId, setActiveTab, setSelectedJobId }) {
           <div style={{ borderBottom: '1px solid var(--brand-outline)', width: '100%', marginBottom: '12px' }}></div>
           
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <InfoRow label="Platform" value={app.platform || "Unrecorded (Direct)"} />
-            <InfoRow 
-              label="URL" 
-              value={app.url ? app.url : "Not specified"} 
-              isLink={!!app.url} 
-              href={app.url ? getHrefUrl(app.url) : undefined} 
-            />
+            <InfoRow label="Platform" value={app.platform?.trim() || "Other"} />
+            {(() => {
+              const trimmedUrl = app.url?.trim() || '';
+              const safeHref = getHrefUrl(trimmedUrl);
+              return (
+                <InfoRow
+                  label="URL"
+                  value={trimmedUrl || "Not specified"}
+                  isLink={Boolean(safeHref)}
+                  href={safeHref}
+                />
+              );
+            })()}
             {app.email && (
               <InfoRow 
                 label="Contact Email" 

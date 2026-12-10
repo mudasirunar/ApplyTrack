@@ -61,6 +61,7 @@ class JobViewModel(
     // Current Search & Filter states
     val searchQuery = MutableStateFlow("")
     val statusFilter = MutableStateFlow("All") // "All", "Applied", "Interview", "Offer", "Rejected", "Saved", "Date"
+    val includePastStatus = MutableStateFlow(false)
     val dateFilterState = MutableStateFlow(DateFilterState())
     fun updateDateFilter(update: DateFilterState.() -> DateFilterState) {
         dateFilterState.value = dateFilterState.value.update()
@@ -147,7 +148,8 @@ class JobViewModel(
         val dateFilterState: DateFilterState,
         val sortOption: SortOption,
         val selectedResume: String,
-        val selectedPlatform: String
+        val selectedPlatform: String,
+        val includePast: Boolean
     )
 
     private val filterParamsFlow: Flow<FilterParams> = combine(
@@ -157,7 +159,8 @@ class JobViewModel(
             dateFilterState,
             sortOption,
             selectedResume,
-            selectedPlatform
+            selectedPlatform,
+            includePastStatus
         )
     ) { array ->
         FilterParams(
@@ -166,7 +169,8 @@ class JobViewModel(
             dateFilterState = array[2] as DateFilterState,
             sortOption = array[3] as SortOption,
             selectedResume = array[4] as String,
-            selectedPlatform = array[5] as String
+            selectedPlatform = array[5] as String,
+            includePast = array[6] as Boolean
         )
     }
 
@@ -196,6 +200,7 @@ class JobViewModel(
     fun resetUIState() {
         searchQuery.value = ""
         statusFilter.value = "All"
+        includePastStatus.value = false
         dateFilterState.value = DateFilterState()
         dashboardYear.value = Calendar.getInstance().get(Calendar.YEAR).toString()
         selectedResume.value = "Select---"
@@ -333,8 +338,11 @@ class JobViewModel(
                 // Show all
             }
             else -> {
-                result = result.filter {
-                    it.status.equals(params.status, ignoreCase = true)
+                result = result.filter { app ->
+                    app.status.equals(params.status, ignoreCase = true) ||
+                        (params.includePast && app.statusHistory?.any {
+                            it.status.equals(params.status, ignoreCase = true)
+                        } == true)
                 }
             }
         }
@@ -485,9 +493,14 @@ class JobViewModel(
         val responses = interviews + offers + rejected
         val activeTotal = total - saved
 
+        fun hasReachedInterview(app: JobApplication): Boolean =
+            app.status.equals("Interview", ignoreCase = true) ||
+                (app.statusHistory?.any { it.status.equals("Interview", ignoreCase = true) } == true)
+
+        val everInterviewed = apps.count(::hasReachedInterview)
         val successRate = if (activeTotal > 0) (offers.toFloat() / activeTotal * 100f) else 0f
         val rejectionRate = if (activeTotal > 0) (rejected.toFloat() / activeTotal * 100f) else 0f
-        val interviewRate = if (activeTotal > 0) (interviews.toFloat() / activeTotal * 100f) else 0f
+        val interviewRate = if (activeTotal > 0) (everInterviewed.toFloat() / activeTotal * 100f) else 0f
         val responseRate = if (activeTotal > 0) ((interviews + offers + rejected).toFloat() / activeTotal * 100f) else 0f
 
         // Platform analytics (group custom platforms under "Other" to align with dropdown options)
@@ -515,7 +528,7 @@ class JobViewModel(
                 ResumeStat(
                     resumeName = name,
                     totalUsed = resumeApps.size,
-                    interviewCount = resumeApps.count { it.status.equals("Interview", ignoreCase = true) },
+                    interviewCount = resumeApps.count(::hasReachedInterview),
                     offerCount = resumeApps.count { it.status.equals("Offer", ignoreCase = true) },
                     rejectedCount = resumeApps.count { it.status.equals("Rejected", ignoreCase = true) }
                 )
@@ -621,11 +634,28 @@ class JobViewModel(
             set(Calendar.MILLISECOND, 999)
         }.timeInMillis
 
-        val applicationsThisWeek = apps.count { 
-            it.createdAt >= startOfWeek && it.createdAt <= endOfWeek && !it.status.equals("Saved", ignoreCase = true) 
+        fun getAppliedTimestamp(app: JobApplication): Long {
+            return app.statusHistory
+                ?.firstOrNull { it.status.equals("Applied", ignoreCase = true) }
+                ?.timestamp
+                ?: app.createdAt
         }
-        val applicationsThisMonth = apps.count { 
-            it.createdAt >= startOfMonth && it.createdAt <= endOfMonth && !it.status.equals("Saved", ignoreCase = true) 
+
+        val applicationsThisWeek = apps.count { app ->
+            if (app.status.equals("Saved", ignoreCase = true)) {
+                false
+            } else {
+                val ts = getAppliedTimestamp(app)
+                ts in startOfWeek..endOfWeek
+            }
+        }
+        val applicationsThisMonth = apps.count { app ->
+            if (app.status.equals("Saved", ignoreCase = true)) {
+                false
+            } else {
+                val ts = getAppliedTimestamp(app)
+                ts in startOfMonth..endOfMonth
+            }
         }
 
         return DashboardAnalytics(

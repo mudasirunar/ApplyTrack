@@ -16,7 +16,7 @@ import ImageViewer from '../components/ImageViewer';
 import NotFound from './NotFound';
 import './JobAddEdit.css';
 
-function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConfirm, onCancel, hideCancel = false }) {
+function ConfirmationModal({ title, message, confirmLabel, cancelLabel = 'Cancel', isDestructive, onConfirm, onCancel, hideCancel = false }) {
   useBodyScrollLock(true);
   useEscapeKey(onCancel, !hideCancel);
 
@@ -33,7 +33,7 @@ function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConf
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
           {!hideCancel && (
             <button onClick={onCancel} className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.85rem' }}>
-              Cancel
+              {cancelLabel}
             </button>
           )}
           <button 
@@ -156,6 +156,45 @@ function DatePickerField({ value, onChange, placeholder = "dd/mm/yyyy", classNam
 
 
 
+function getAttachmentSnapshotKey(att) {
+  if (!att) return '';
+  return `${att.fileName || ''}|${att.originalName || ''}`;
+}
+
+function buildFormSnapshot({
+  role,
+  companyName,
+  platformSelect,
+  customPlatformName,
+  email,
+  url,
+  status,
+  createdAt,
+  jobDescription,
+  notes,
+  resume,
+  coverLetter,
+  additionalDocument,
+  screenshots
+}) {
+  return JSON.stringify({
+    role: (role || '').trim(),
+    companyName: (companyName || '').trim(),
+    platformSelect: platformSelect || 'LinkedIn',
+    customPlatformName: platformSelect === 'Other' ? (customPlatformName || '').trim() : '',
+    email: platformSelect === 'Email' ? (email || '').trim() : '',
+    url: (url || '').trim(),
+    status: status || 'Applied',
+    createdAt: createdAt || '',
+    jobDescription: (jobDescription || '').trim(),
+    notes: (notes || '').trim(),
+    resume: getAttachmentSnapshotKey(resume),
+    coverLetter: getAttachmentSnapshotKey(coverLetter),
+    additionalDocument: getAttachmentSnapshotKey(additionalDocument),
+    screenshots: (Array.isArray(screenshots) ? screenshots : []).map(getAttachmentSnapshotKey)
+  });
+}
+
 export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, editSource }) {
   const isEditMode = !!jobId;
   const initialApp = React.useMemo(() => (isEditMode ? db.getApplicationById(jobId) : null), [jobId, isEditMode]);
@@ -232,8 +271,28 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
   const [additionalDocument, setAdditionalDocument] = useState(() => initialApp?.additionalDocument || null);
   const [screenshots, setScreenshots] = useState(() => (Array.isArray(initialApp?.screenshots) ? initialApp.screenshots : []));
   const [showRemoteDeleteModal, setShowRemoteDeleteModal] = useState(false);
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
   const [activePdfFile, setActivePdfFile] = useState(null);
   const [activeImageIndex, setActiveImageIndex] = useState(null);
+
+  const currentSnapshot = buildFormSnapshot({
+    role,
+    companyName,
+    platformSelect,
+    customPlatformName,
+    email,
+    url,
+    status,
+    createdAt,
+    jobDescription,
+    notes,
+    resume,
+    coverLetter,
+    additionalDocument,
+    screenshots
+  });
+  const initialSnapshotRef = React.useRef(currentSnapshot);
+  const hasUnsavedChanges = currentSnapshot !== initialSnapshotRef.current;
 
   // Sync state if application updates or is deleted remotely
   useEffect(() => {
@@ -265,10 +324,31 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
           setNotes(app.notes || '');
           setUrl(app.url || '');
           setEmail(app.email || '');
-          setResume(app.resume || null);
-          setCoverLetter(app.coverLetter || null);
-          setAdditionalDocument(app.additionalDocument || null);
-          setScreenshots(Array.isArray(app.screenshots) ? app.screenshots : []);
+          const loadedCreatedAt = getLocalDateString(lastStatusTimestamp);
+          const loadedResume = app.resume || null;
+          const loadedCoverLetter = app.coverLetter || null;
+          const loadedAdditionalDoc = app.additionalDocument || null;
+          const loadedScreenshots = Array.isArray(app.screenshots) ? app.screenshots : [];
+          setResume(loadedResume);
+          setCoverLetter(loadedCoverLetter);
+          setAdditionalDocument(loadedAdditionalDoc);
+          setScreenshots(loadedScreenshots);
+          initialSnapshotRef.current = buildFormSnapshot({
+            role: app.role || '',
+            companyName: app.companyName || '',
+            platformSelect: matched || 'Other',
+            customPlatformName: matched ? '' : plat,
+            email: app.email || '',
+            url: app.url || '',
+            status: app.status || 'Applied',
+            createdAt: loadedCreatedAt,
+            jobDescription: app.jobDescription || '',
+            notes: app.notes || '',
+            resume: loadedResume,
+            coverLetter: loadedCoverLetter,
+            additionalDocument: loadedAdditionalDoc,
+            screenshots: loadedScreenshots
+          });
         } else if (hasLoadedOnce.current) {
           // If we successfully loaded the job data but now it's gone, it was deleted!
           setShowRemoteDeleteModal(true);
@@ -507,14 +587,42 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
     }
   };
 
-  const handleCancel = () => {
-    if (isSaving) return;
+  const exitForm = () => {
     if (isEditMode) {
       setActiveTab(editSource || 'job-detail');
     } else {
       setActiveTab('applications');
     }
   };
+
+  const handleCancel = () => {
+    if (isSaving) return;
+    if (hasUnsavedChanges) {
+      setShowDiscardModal(true);
+      return;
+    }
+    exitForm();
+  };
+
+  // Warn before closing/reloading browser tab when form has unsaved changes
+  useEffect(() => {
+    if (!hasUnsavedChanges || isSaving) return undefined;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges, isSaving]);
+
+  // Allow Escape key to trigger Back (with unsaved-changes guard) when no overlay is open
+  useEscapeKey(
+    () => {
+      if (hasOpenModalOverlay()) return;
+      handleCancel();
+    },
+    !isSaving && !showDiscardModal && !showRemoteDeleteModal && !activePdfFile && activeImageIndex === null
+  );
 
   if (isEditMode && !initialApp && !hasLoadedOnce.current) {
     return (
@@ -1014,6 +1122,22 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
             )}
           </div>
         </div>,
+        document.body
+      )}
+
+      {showDiscardModal && createPortal(
+        <ConfirmationModal
+          title="Discard changes?"
+          message="You have unsaved changes. Leave without saving?"
+          confirmLabel="Discard"
+          cancelLabel="Keep Editing"
+          isDestructive={true}
+          onConfirm={() => {
+            setShowDiscardModal(false);
+            exitForm();
+          }}
+          onCancel={() => setShowDiscardModal(false)}
+        />,
         document.body
       )}
 

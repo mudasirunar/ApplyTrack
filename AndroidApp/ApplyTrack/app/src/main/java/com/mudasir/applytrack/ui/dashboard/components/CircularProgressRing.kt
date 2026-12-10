@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 @Composable
 fun CircularProgressRing(
@@ -73,7 +74,7 @@ fun CircularProgressRing(
         }
 
         Text(
-            text = "${animatedProgress.value.toInt()}%",
+            text = "${animatedProgress.value.roundToInt()}%",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = color,

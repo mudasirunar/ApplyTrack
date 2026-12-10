@@ -35,7 +35,7 @@ If applicable, add screenshots or videos to help explain your problem.
 - **For Android:**
   - Device: [e.g. Pixel 8, Samsung Galaxy S23, Emulator]
   - Android OS Version: [e.g. Android 14, Android 13]
-  - App Version: [e.g. v3.4.0]
+  - App Version: [e.g. v3.4.1]
 
 ### 7. Additional Context
 Add any other context about the problem here (e.g. error logs, offline vs online state).

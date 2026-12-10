@@ -53,11 +53,12 @@ Unlike traditional spreadsheet trackers or ad-heavy platforms, ApplyTrack adopts
 | :--- | :---: | :---: | :--- |
 | **Offline-First Storage** | ✅ (Room SQLite) | ✅ (Browser Cache) | Instant UI responsiveness with background sync |
 | **Import from URL** | ✅ | ✅ | Hybrid JSON-LD + Gemini AI auto-fill with 2-layer caching |
-| **Status Pipeline** | ✅ | ✅ | Saved, Applied, Interview, Offer, Rejected |
+| **Status Pipeline** | ✅ | ✅ | Saved, Applied, Interview, Offer, Rejected + `Include past` history filter |
 | **Timeline & History** | ✅ | ✅ | Track status changes and interview milestones |
 | **Attachment Handling** | ✅ | ✅ | Resumes, Cover Letters, Portfolios &amp; Screenshots |
 | **Document Preview** | ✅ (Native PDF/Image) | ✅ (In-browser viewer) | View attached PDFs directly inside the app |
-| **Career Analytics** | ✅ | ✅ | Response rate, platform breakdown, resume performance |
+| **Career Analytics** | ✅ | ✅ | Activity heatmap, funnel &amp; interview rates, platform &amp; resume performance |
+| **Keyboard Shortcuts** | — | ✅ | Quick search (`/` or `⌘K`), tab navigation, `Esc` dismissal &amp; `?` cheat-sheet |
 | **Google Authentication** | ✅ | ✅ | Secure, credential-free Google sign-in |
 | **Guest / Anonymous Mode**| ✅ | ✅ | Try the app instantly without an account |
 | **Full Data Export (ZIP)** | ✅ | ✅ | Export full JSON database + original binary documents |
