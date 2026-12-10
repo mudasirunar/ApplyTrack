@@ -480,8 +480,11 @@ export default function Applications({
     };
     window.addEventListener('applytrack_data_change', handleDataChange);
 
-    // Scroll listener to hide/show FAB
+    // Scroll listener to hide/show FAB (bottom-nav viewports <= 1024px only; desktop keeps FAB always visible)
     const handleScroll = () => {
+      if (window.matchMedia && window.matchMedia('(min-width: 1025px)').matches) {
+        return;
+      }
       const currentScrollY = window.scrollY;
       if (currentScrollY > lastScrollY.current && currentScrollY > 60) {
         setIsFabVisible(false);

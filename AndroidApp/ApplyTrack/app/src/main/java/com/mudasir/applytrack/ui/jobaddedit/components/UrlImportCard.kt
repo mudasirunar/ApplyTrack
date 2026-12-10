@@ -63,6 +63,7 @@ fun UrlImportCard(
     isExtracting: Boolean,
     feedback: UrlImportFeedback?,
     onFetch: () -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -110,14 +111,14 @@ fun UrlImportCard(
                         .weight(1f)
                         .testTag("input_import_url"),
                     singleLine = true,
-                    enabled = !isExtracting,
+                    enabled = enabled && !isExtracting,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Go
                     ),
                     keyboardActions = KeyboardActions(
                         onGo = {
-                            if (!isExtracting && importUrl.isNotBlank()) {
+                            if (enabled && !isExtracting && importUrl.isNotBlank()) {
                                 onFetch()
                             }
                         }
@@ -127,7 +128,7 @@ fun UrlImportCard(
 
                 Button(
                     onClick = onFetch,
-                    enabled = !isExtracting && importUrl.isNotBlank(),
+                    enabled = enabled && !isExtracting && importUrl.isNotBlank(),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(

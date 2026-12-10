@@ -8,6 +8,14 @@ const pdfBlobCache = new Map();
 
 const isMobile = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
+function ReloadIcon({ style }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" style={style} aria-hidden="true">
+      <path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
+    </svg>
+  );
+}
+
 function dataUrlToBlob(dataUrl) {
   try {
     const parts = dataUrl.split(',');
@@ -30,6 +38,7 @@ export default function PDFViewer({ file, onClose }) {
   const [iframeLoading, setIframeLoading] = useState(true);
   const [pdfBlobUrl, setPdfBlobUrl] = useState(null);
   const [error, setError] = useState(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useBodyScrollLock(Boolean(file));
 
@@ -57,7 +66,7 @@ export default function PDFViewer({ file, onClose }) {
 
   // Safety fallback for iframe loading state (native PDF viewers may not trigger onLoad reliably)
   useEffect(() => {
-    if (!iframeLoading) return;
+    if (!iframeLoading || !pdfBlobUrl) return;
     const timer = setTimeout(() => {
       setIframeLoading(false);
     }, 1200);
@@ -73,6 +82,7 @@ export default function PDFViewer({ file, onClose }) {
     async function loadPdf() {
       try {
         setIframeLoading(true);
+        setPdfBlobUrl(null);
         setError(null);
 
         const rawUrl = file.url || file.dataUrl;
@@ -80,8 +90,13 @@ export default function PDFViewer({ file, onClose }) {
           throw new Error("No URL found for this file.");
         }
 
+        const isRemoteUrl = rawUrl.startsWith('http');
+        if (isRemoteUrl && !pdfBlobCache.has(rawUrl) && typeof navigator !== 'undefined' && navigator.onLine === false) {
+          throw new Error("OFFLINE");
+        }
+
         // On mobile, iframes cannot render blob URLs directly. Use Google Docs viewer for remote URLs
-        if (isMobile && rawUrl.startsWith('http')) {
+        if (isMobile && isRemoteUrl) {
           const googleViewerUrl = `https://docs.google.com/gview?url=${encodeURIComponent(rawUrl)}&embedded=true`;
           if (active) {
             setPdfBlobUrl(googleViewerUrl);
@@ -121,7 +136,14 @@ export default function PDFViewer({ file, onClose }) {
       } catch (err) {
         console.error('Error fetching PDF:', err);
         if (active) {
-          setError("Unable to render PDF preview directly.");
+          const isOffline =
+            err?.message === 'OFFLINE' ||
+            (typeof navigator !== 'undefined' && navigator.onLine === false);
+          setError(
+            isOffline
+              ? "You're offline. Reconnect to the internet and reload this document."
+              : "Unable to load document preview."
+          );
           setIframeLoading(false);
         }
       }
@@ -135,9 +157,15 @@ export default function PDFViewer({ file, onClose }) {
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [file]);
+  }, [file, reloadTick]);
 
   const pdfUrl = file.url || file.dataUrl;
+  const isReady = Boolean(pdfBlobUrl) && !error;
+
+  const handleReload = (e) => {
+    if (e) e.stopPropagation();
+    setReloadTick((n) => n + 1);
+  };
 
   const handleDownload = async (e) => {
     if (e) e.stopPropagation();
@@ -178,7 +206,7 @@ export default function PDFViewer({ file, onClose }) {
         <div className="viewer-header">
           <span className="viewer-title">{file.originalName || 'PDF Viewer'}</span>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            {pdfUrl && (
+            {isReady && (
               <>
                 <button onClick={handleOpenInNewTab} className="job-card-action-btn" title="Open in New Tab">
                   <ExternalLinkIcon style={{ width: '18px', height: '18px' }} />
@@ -194,7 +222,7 @@ export default function PDFViewer({ file, onClose }) {
           </div>
         </div>
         <div className="viewer-content" style={{ padding: 0, position: 'relative', display: 'flex', flexDirection: 'column', minHeight: '300px' }}>
-          {pdfBlobUrl && !error ? (
+          {isReady ? (
             <>
               {iframeLoading && (
                 <div style={{
@@ -225,31 +253,24 @@ export default function PDFViewer({ file, onClose }) {
           ) : (
             <div className="viewer-fallback-text" style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: '16px' }}>
               {!error ? (
-                <div style={{ position: 'relative', width: '80px', height: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <div className="signin-spinner-ring" style={{ width: '100%', height: '100%', borderWidth: '3px', borderColor: 'var(--brand-primary) transparent transparent transparent' }} />
-                  <FileIcon style={{ width: '32px', height: '32px', fill: 'var(--brand-primary)' }} />
+                <div className="signin-spinner-container" style={{ width: '76px', height: '76px' }}>
+                  <div className="signin-spinner-ring" />
+                  <FileIcon style={{ width: '30px', height: '30px', fill: 'var(--brand-primary)' }} />
                 </div>
               ) : (
                 <FileIcon style={{ width: '48px', height: '48px', fill: 'var(--text-secondary)' }} />
               )}
-              <p style={{ fontWeight: 600 }}>{error || "Loading document preview..."}</p>
+              <p style={{ fontWeight: 600, maxWidth: '340px', margin: 0 }}>{error || "Loading document preview..."}</p>
               {error && (
                 <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', justifyContent: 'center' }}>
-                  <button 
-                    onClick={handleOpenInNewTab} 
-                    className="btn-secondary"
-                    style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-                  >
-                    <ExternalLinkIcon style={{ width: '16px', height: '16px' }} />
-                    Open in New Tab
-                  </button>
-                  <button 
-                    onClick={handleDownload} 
+                  <button
+                    type="button"
+                    onClick={handleReload}
                     className="btn-primary"
                     style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
                   >
-                    <DownloadIcon style={{ width: '16px', height: '16px' }} />
-                    Download PDF
+                    <ReloadIcon style={{ width: '16px', height: '16px' }} />
+                    Reload
                   </button>
                 </div>
               )}

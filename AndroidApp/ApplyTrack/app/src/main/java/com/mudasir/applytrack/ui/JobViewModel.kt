@@ -522,14 +522,31 @@ class JobViewModel(
             }
             .sortedByDescending { it.totalUsed }
 
-        // Monthly activity (all 12 months for the selected year)
+        // Monthly activity (rolling last 12 months when year == "last", or Jan–Dec for a specific year)
         val cal = Calendar.getInstance()
+        val currentYear = cal.get(Calendar.YEAR)
         val monthNames = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-        val targetYear = year.toIntOrNull() ?: cal.get(Calendar.YEAR)
-        val monthlyActivity = (0 until 12).map { monthIndex ->
+        val availableMonthlyYears = (apps.map { app ->
+            Calendar.getInstance().apply { timeInMillis = app.createdAt }.get(Calendar.YEAR)
+        } + currentYear).distinct().sortedDescending()
+
+        val monthBuckets: List<Pair<Int, Int>> = if (year == "last") {
+            (11 downTo 0).map { offset ->
+                val bucketCal = (cal.clone() as Calendar).apply {
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    add(Calendar.MONTH, -offset)
+                }
+                bucketCal.get(Calendar.MONTH) to bucketCal.get(Calendar.YEAR)
+            }
+        } else {
+            val targetYear = year.toIntOrNull() ?: currentYear
+            (0 until 12).map { monthIndex -> monthIndex to targetYear }
+        }
+
+        val monthlyActivity = monthBuckets.map { (monthIndex, bucketYear) ->
             val monthApps = apps.filter { app ->
                 val appCal = Calendar.getInstance().apply { timeInMillis = app.createdAt }
-                appCal.get(Calendar.MONTH) == monthIndex && appCal.get(Calendar.YEAR) == targetYear
+                appCal.get(Calendar.MONTH) == monthIndex && appCal.get(Calendar.YEAR) == bucketYear
             }
             val count = monthApps.size
             val appliedCount = monthApps.count { it.status.equals("Applied", ignoreCase = true) }
@@ -545,7 +562,9 @@ class JobViewModel(
                 savedCount = savedCount,
                 interviewCount = interviewCount,
                 offerCount = offerCount,
-                rejectedCount = rejectedCount
+                rejectedCount = rejectedCount,
+                month = monthIndex + 1,
+                year = bucketYear
             )
         }
 
@@ -624,6 +643,7 @@ class JobViewModel(
             platforms = platforms,
             resumeStats = resumeStats,
             monthlyActivity = monthlyActivity,
+            availableMonthlyYears = availableMonthlyYears,
             statusDistribution = statusDistribution,
             applicationsThisWeek = applicationsThisWeek,
             applicationsThisMonth = applicationsThisMonth
@@ -880,6 +900,7 @@ data class DashboardAnalytics(
     val platforms: List<PlatformStat> = emptyList(),
     val resumeStats: List<ResumeStat> = emptyList(),
     val monthlyActivity: List<MonthActivity> = emptyList(),
+    val availableMonthlyYears: List<Int> = emptyList(),
     val statusDistribution: List<StatusSlice> = emptyList(),
     val applicationsThisWeek: Int = 0,
     val applicationsThisMonth: Int = 0
@@ -897,7 +918,9 @@ data class MonthActivity(
     val savedCount: Int = 0,
     val interviewCount: Int = 0,
     val offerCount: Int = 0,
-    val rejectedCount: Int = 0
+    val rejectedCount: Int = 0,
+    val month: Int = 1,
+    val year: Int = 0
 )
 @Immutable
 data class StatusSlice(val status: String, val count: Int, val color: Long)

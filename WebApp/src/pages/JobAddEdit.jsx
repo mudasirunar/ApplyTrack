@@ -56,7 +56,7 @@ function ConfirmationModal({ title, message, confirmLabel, isDestructive, onConf
 }
 
 
-function DatePickerField({ value, onChange, placeholder = "dd/mm/yyyy", className = "form-input", style = {} }) {
+function DatePickerField({ value, onChange, placeholder = "dd/mm/yyyy", className = "form-input", style = {}, disabled = false }) {
   const [tempText, setTempText] = useState('');
 
   useEffect(() => {
@@ -109,6 +109,7 @@ function DatePickerField({ value, onChange, placeholder = "dd/mm/yyyy", classNam
         style={{ ...style, width: '100%', paddingRight: '40px', boxSizing: 'border-box' }}
         value={tempText}
         onChange={handleTextChange}
+        disabled={disabled}
       />
       
       <div 
@@ -136,6 +137,7 @@ function DatePickerField({ value, onChange, placeholder = "dd/mm/yyyy", classNam
         type="date"
         value={value || ''}
         onChange={handleNativeChange}
+        disabled={disabled}
         style={{
           position: 'absolute',
           right: '8px',
@@ -144,7 +146,8 @@ function DatePickerField({ value, onChange, placeholder = "dd/mm/yyyy", classNam
           width: '28px',
           height: '28px',
           opacity: 0,
-          cursor: 'pointer'
+          cursor: disabled ? 'not-allowed' : 'pointer',
+          pointerEvents: disabled ? 'none' : 'auto'
         }}
       />
     </div>
@@ -199,16 +202,16 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
   const [platformSelect, setPlatformSelect] = useState(() => {
     if (!initialApp?.platform) return 'LinkedIn';
     const plat = String(initialApp.platform).trim();
-    const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website'];
+    const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website', 'Other'];
     const matched = standardPlatforms.find(sp => sp.toLowerCase() === plat.toLowerCase());
     return matched || 'Other';
   });
   const [customPlatformName, setCustomPlatformName] = useState(() => {
     if (!initialApp?.platform) return '';
     const plat = String(initialApp.platform).trim();
-    const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website'];
+    const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website', 'Other'];
     const matched = standardPlatforms.find(sp => sp.toLowerCase() === plat.toLowerCase());
-    return matched ? '' : (plat || 'Direct');
+    return matched ? '' : plat;
   });
   const [status, setStatus] = useState(() => initialApp?.status || 'Applied');
   const [createdAt, setCreatedAt] = useState(() => {
@@ -243,14 +246,14 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
           setRole(app.role || '');
           
           const plat = app.platform ? String(app.platform).trim() : '';
-          const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website'];
+          const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website', 'Other'];
           const matched = standardPlatforms.find(sp => sp.toLowerCase() === plat.toLowerCase());
           if (matched) {
             setPlatformSelect(matched);
             setCustomPlatformName('');
           } else {
             setPlatformSelect('Other');
-            setCustomPlatformName(plat || 'Direct');
+            setCustomPlatformName(plat);
           }
 
           setStatus(app.status || 'Applied');
@@ -316,6 +319,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
   const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
   const handleFileUpload = (e, type) => {
+    if (isSaving) return;
     const file = e.target.files[0];
     if (!file) return;
 
@@ -369,6 +373,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
   };
 
   const handleDeleteAttachment = (type, index = null) => {
+    if (isSaving) return;
     if (type === 'resume') setResume(null);
     if (type === 'coverLetter') setCoverLetter(null);
     if (type === 'additionalDocument') setAdditionalDocument(null);
@@ -378,7 +383,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
   };
 
   const handleAutoFill = async () => {
-    if (isExtracting) return;
+    if (isExtracting || isSaving) return;
     setIsExtracting(true);
     setExtractFeedback(null);
 
@@ -416,7 +421,11 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
           setCustomPlatformName('');
         } else {
           setPlatformSelect('Other');
-          setCustomPlatformName(data.customPlatformName || data.platform || '');
+          const extractedCustom = (data.customPlatformName || '').trim();
+          const fallbackPlatform = data.platform.trim();
+          setCustomPlatformName(
+            extractedCustom || (fallbackPlatform.toLowerCase() === 'other' ? '' : fallbackPlatform)
+          );
         }
       }
     }
@@ -454,7 +463,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
     if (isSaving) return;
     setIsSaving(true);
 
-    const finalPlatform = platformSelect === 'Other' ? customPlatformName.trim() : platformSelect;
+    const finalPlatform = platformSelect === 'Other' ? (customPlatformName.trim() || 'Other') : platformSelect;
     const finalEmail = platformSelect === 'Email' ? email.trim() : '';
 
     const originalApp = isEditMode ? db.getApplicationById(jobId) : null;
@@ -467,7 +476,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
     const appData = {
       companyName: companyName.trim() || null,
       role: role.trim() || null,
-      platform: finalPlatform || 'Direct',
+      platform: finalPlatform || 'Other',
       status,
       createdAt: parseLocalDateStringToTimestamp(createdAt, originalTimestamp),
       jobDescription: jobDescription.trim() || null,
@@ -499,6 +508,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
   };
 
   const handleCancel = () => {
+    if (isSaving) return;
     if (isEditMode) {
       setActiveTab(editSource || 'job-detail');
     } else {
@@ -525,7 +535,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
         
         {/* Header */}
         <div className="form-header">
-          <button onClick={handleCancel} className="job-card-action-btn" title="Back">
+          <button onClick={handleCancel} disabled={isSaving} className="job-card-action-btn" title="Back">
             <ChevronIcon direction="left" style={{ width: '24px', height: '24px' }} />
           </button>
           <h2 className="dashboard-greeting" style={{ margin: 0 }}>
@@ -533,7 +543,8 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
           </h2>
         </div>
 
-        <form id="job-add-edit-form" onSubmit={handleSubmit} className="form-grid" style={{ gap: '20px' }}>
+        <form id="job-add-edit-form" onSubmit={handleSubmit} aria-busy={isSaving} className={`form-grid${isSaving ? ' is-saving' : ''}`} style={{ gap: '20px' }}>
+          <fieldset disabled={isSaving} className="form-fieldset-lock">
 
           {/* Import from URL */}
           <div className="card-base form-card quick-fill-card">
@@ -558,13 +569,13 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
                 }}
                 className="form-input quick-fill-input"
                 placeholder="Paste job URL here..."
-                disabled={isExtracting}
+                disabled={isExtracting || isSaving}
               />
               <button
                 type="button"
                 onClick={handleAutoFill}
                 className="btn-primary quick-fill-btn"
-                disabled={isExtracting || !quickFillUrl.trim()}
+                disabled={isExtracting || isSaving || !quickFillUrl.trim()}
               >
                 {isExtracting ? (
                   <>
@@ -699,6 +710,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
                 value={createdAt}
                 onChange={(val) => setCreatedAt(val)}
                 className="form-input"
+                disabled={isSaving}
               />
             </div>
           </div>
@@ -872,7 +884,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
                   {screenshots.map((shot, index) => (
                     <div 
                       key={index}
-                      onClick={() => setActiveImageIndex(index)}
+                      onClick={() => { if (!isSaving) setActiveImageIndex(index); }}
                       style={{
                         position: 'relative',
                         width: '70px',
@@ -958,7 +970,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
 
             </div>
           </div>
-
+          </fieldset>
         </form>
       </div>
 

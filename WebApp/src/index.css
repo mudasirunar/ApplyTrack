@@ -376,3 +376,29 @@ button, input, textarea, select {
     transform: rotate(360deg);
   }
 }
+
+/* Global circular loader ring (used across viewers, settings, and auth) */
+.signin-spinner-container {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.signin-spinner-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid var(--brand-outline);
+  border-top-color: var(--brand-primary);
+  animation: signin-spin 1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes signin-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -17,6 +17,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ fun PlatformDateCard(
     formattedDateString: String,
     showDatePicker: Boolean,
     onDateClick: () -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val platformOptions = listOf("LinkedIn", "Indeed", "Email", "Website", "Other")
@@ -71,11 +73,12 @@ fun PlatformDateCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
             ExposedDropdownMenuBox(
-                expanded = platformExpanded,
-                onExpandedChange = onPlatformExpandedChange
+                expanded = enabled && platformExpanded,
+                onExpandedChange = { if (enabled) onPlatformExpandedChange(it) }
             ) {
                 OutlinedTextField(
                     readOnly = true,
+                    enabled = enabled,
                     value = platform,
                     onValueChange = {},
                     label = { Text("Application Platform") },
@@ -83,12 +86,12 @@ fun PlatformDateCard(
                     colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .menuAnchor()
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = enabled)
                         .testTag("dropdown_platform_trigger"),
                     shape = RoundedCornerShape(8.dp)
                 )
                 ExposedDropdownMenu(
-                    expanded = platformExpanded,
+                    expanded = enabled && platformExpanded,
                     onDismissRequest = { onPlatformExpandedChange(false) }
                 ) {
                     platformOptions.forEach { selectionOption ->
@@ -107,6 +110,7 @@ fun PlatformDateCard(
             if (platform == "Other") {
                 OutlinedTextField(
                     value = customPlatformName,
+                    enabled = enabled,
                     onValueChange = onCustomPlatformNameChange,
                     label = { Text("Platform Name") },
                     placeholder = { Text("e.g. Glassdoor, CareerBuilder") },
@@ -124,6 +128,7 @@ fun PlatformDateCard(
             if (platform == "Email") {
                 OutlinedTextField(
                     value = email,
+                    enabled = enabled,
                     onValueChange = onEmailChange,
                     label = { Text("Email Address") },
                     placeholder = { Text("e.g. recruiter@company.com") },
@@ -140,6 +145,7 @@ fun PlatformDateCard(
 
             OutlinedTextField(
                 value = url,
+                enabled = enabled,
                 onValueChange = onUrlChange,
                 label = { Text("URL") },
                 placeholder = { Text("e.g. company.com/careers or posting link") },
@@ -151,11 +157,12 @@ fun PlatformDateCard(
             )
 
             ExposedDropdownMenuBox(
-                expanded = statusExpanded,
-                onExpandedChange = onStatusExpandedChange
+                expanded = enabled && statusExpanded,
+                onExpandedChange = { if (enabled) onStatusExpandedChange(it) }
             ) {
                 OutlinedTextField(
                     readOnly = true,
+                    enabled = enabled,
                     value = status,
                     onValueChange = {},
                     label = { Text("Current Status") },
@@ -163,12 +170,12 @@ fun PlatformDateCard(
                     colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .menuAnchor()
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = enabled)
                         .testTag("dropdown_status_trigger"),
                     shape = RoundedCornerShape(8.dp)
                 )
                 ExposedDropdownMenu(
-                    expanded = statusExpanded,
+                    expanded = enabled && statusExpanded,
                     onDismissRequest = { onStatusExpandedChange(false) }
                 ) {
                     statusOptions.forEach { selectionOption ->
@@ -188,6 +195,7 @@ fun PlatformDateCard(
                 value = formattedDateString,
                 onValueChange = {},
                 readOnly = true,
+                enabled = enabled,
                 label = { Text("Status Date") },
                 trailingIcon = {
                     Icon(
@@ -199,7 +207,7 @@ fun PlatformDateCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { focusState ->
-                        if (focusState.isFocused) {
+                        if (enabled && focusState.isFocused) {
                             onDateClick()
                         }
                     }
