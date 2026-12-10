@@ -199,16 +199,16 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
   const [platformSelect, setPlatformSelect] = useState(() => {
     if (!initialApp?.platform) return 'LinkedIn';
     const plat = String(initialApp.platform).trim();
-    const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website'];
+    const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website', 'Other'];
     const matched = standardPlatforms.find(sp => sp.toLowerCase() === plat.toLowerCase());
     return matched || 'Other';
   });
   const [customPlatformName, setCustomPlatformName] = useState(() => {
     if (!initialApp?.platform) return '';
     const plat = String(initialApp.platform).trim();
-    const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website'];
+    const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website', 'Other'];
     const matched = standardPlatforms.find(sp => sp.toLowerCase() === plat.toLowerCase());
-    return matched ? '' : (plat || 'Direct');
+    return matched ? '' : plat;
   });
   const [status, setStatus] = useState(() => initialApp?.status || 'Applied');
   const [createdAt, setCreatedAt] = useState(() => {
@@ -243,14 +243,14 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
           setRole(app.role || '');
           
           const plat = app.platform ? String(app.platform).trim() : '';
-          const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website'];
+          const standardPlatforms = ['LinkedIn', 'Indeed', 'Email', 'Website', 'Other'];
           const matched = standardPlatforms.find(sp => sp.toLowerCase() === plat.toLowerCase());
           if (matched) {
             setPlatformSelect(matched);
             setCustomPlatformName('');
           } else {
             setPlatformSelect('Other');
-            setCustomPlatformName(plat || 'Direct');
+            setCustomPlatformName(plat);
           }
 
           setStatus(app.status || 'Applied');
@@ -416,7 +416,11 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
           setCustomPlatformName('');
         } else {
           setPlatformSelect('Other');
-          setCustomPlatformName(data.customPlatformName || data.platform || '');
+          const extractedCustom = (data.customPlatformName || '').trim();
+          const fallbackPlatform = data.platform.trim();
+          setCustomPlatformName(
+            extractedCustom || (fallbackPlatform.toLowerCase() === 'other' ? '' : fallbackPlatform)
+          );
         }
       }
     }
@@ -454,7 +458,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
     if (isSaving) return;
     setIsSaving(true);
 
-    const finalPlatform = platformSelect === 'Other' ? customPlatformName.trim() : platformSelect;
+    const finalPlatform = platformSelect === 'Other' ? (customPlatformName.trim() || 'Other') : platformSelect;
     const finalEmail = platformSelect === 'Email' ? email.trim() : '';
 
     const originalApp = isEditMode ? db.getApplicationById(jobId) : null;
@@ -467,7 +471,7 @@ export default function JobAddEdit({ jobId, setActiveTab, setSelectedJobId, edit
     const appData = {
       companyName: companyName.trim() || null,
       role: role.trim() || null,
-      platform: finalPlatform || 'Direct',
+      platform: finalPlatform || 'Other',
       status,
       createdAt: parseLocalDateStringToTimestamp(createdAt, originalTimestamp),
       jobDescription: jobDescription.trim() || null,

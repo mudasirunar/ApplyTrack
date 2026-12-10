@@ -317,7 +317,7 @@ export async function importBackup(importedApps, unzipped, overwrite, onProgress
         uuid: targetUuid,
         companyName: importedApp.companyName || null,
         role: importedApp.role || null,
-        platform: importedApp.platform || 'Direct',
+        platform: importedApp.platform || 'Other',
         status: importedApp.status || 'Applied',
         jobDescription: importedApp.jobDescription || '',
         notes: importedApp.notes || '',
