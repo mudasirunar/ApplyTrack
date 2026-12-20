@@ -249,11 +249,13 @@ class JobViewModel(
             result = result.filter {
                 it.role?.contains(query, ignoreCase = true) == true ||
                 it.companyName?.contains(query, ignoreCase = true) == true ||
+                it.platform?.contains(query, ignoreCase = true) == true ||
                 it.jobDescription?.contains(query, ignoreCase = true) == true ||
                 it.notes?.contains(query, ignoreCase = true) == true ||
                 it.resume?.originalName?.contains(query, ignoreCase = true) == true ||
                 it.coverLetter?.originalName?.contains(query, ignoreCase = true) == true ||
                 it.additionalDocument?.originalName?.contains(query, ignoreCase = true) == true ||
+                it.screenshots?.any { shot -> shot.originalName.contains(query, ignoreCase = true) } == true ||
                 it.url?.contains(query, ignoreCase = true) == true ||
                 it.email?.contains(query, ignoreCase = true) == true
             }
