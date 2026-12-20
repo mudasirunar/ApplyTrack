@@ -525,14 +525,16 @@ export default function Applications({
     // 1. Search Query
     const query = filters.searchQuery ? filters.searchQuery.trim().toLowerCase() : '';
     if (query) {
-      list = list.filter(a => 
-        ((a.role || 'Position unassigned').toLowerCase().includes(query)) ||
-        ((a.companyName || 'Unknown Company').toLowerCase().includes(query)) ||
+      list = list.filter(a =>
+        (a.role && a.role.toLowerCase().includes(query)) ||
+        (a.companyName && a.companyName.toLowerCase().includes(query)) ||
+        (a.platform && a.platform.toLowerCase().includes(query)) ||
         (a.jobDescription && a.jobDescription.toLowerCase().includes(query)) ||
         (a.notes && a.notes.toLowerCase().includes(query)) ||
         (a.resume && a.resume.originalName && a.resume.originalName.toLowerCase().includes(query)) ||
         (a.coverLetter && a.coverLetter.originalName && a.coverLetter.originalName.toLowerCase().includes(query)) ||
         (a.additionalDocument && a.additionalDocument.originalName && a.additionalDocument.originalName.toLowerCase().includes(query)) ||
+        (Array.isArray(a.screenshots) && a.screenshots.some(s => s && s.originalName && s.originalName.toLowerCase().includes(query))) ||
         (a.url && a.url.toLowerCase().includes(query)) ||
         (a.email && a.email.toLowerCase().includes(query))
       );
